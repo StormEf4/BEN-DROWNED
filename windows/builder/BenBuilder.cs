@@ -379,7 +379,7 @@ namespace BenDrowned
                             "The same story, with Termina going wrong around it and visitors from other legends.",
                             true),
             new BuildOption("chaos", "CHAOS", "Chaos Mode",
-                            "The Expanded Horror turned up: three times as often, closer, faster and for longer.",
+                            "The Expanded Horror turned up: three times as often, closer, faster and for longer. Every person and monster in Termina is rotten, crooked, and coming for you.",
                             false) { Needs = "expanded" },
             new BuildOption("skipIntro", "SKIP_INTRO", "Skip the intro",
                             "New files start in South Clock Town as human Link. Handy for testing.", true),

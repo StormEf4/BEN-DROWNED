@@ -50,6 +50,15 @@
 // How far a change goes from `normal` (the music's tempo from 100, the colour from none): half as far again
 #define BEN_CHAOS_WORSE(normal, value) (BEN_CHAOS_ON ? ((normal) + (((value) - (normal)) * 3 / 2)) : (value))
 
+/* Chaos Mode's people and monsters (ben_chaos.c): every NPC and enemy horrific, watching, stalking. Called from
+ * z_actor.c only when BEN_CHAOS_ON. */
+struct Actor;
+struct PlayState;
+void Ben_ChaosUpdate(struct PlayState* play);                           // once a frame, before the actors
+void Ben_ChaosActorUpdate(struct PlayState* play, struct Actor* actor); // after each actor's own update
+s32 Ben_ChaosActorDraw(struct PlayState* play, struct Actor* actor);    // before each draws: true if it tinted it
+void Ben_ChaosActorDrawEnd(struct PlayState* play);                     // after, if it did
+
 /* Custom text IDs. Vanilla never reaches 0x4Dxx (credits start at 0x4E20). */
 #define BEN_TEXT_TERRIBLE_FATE 0x4D00
 #define BEN_TEXT_SHOULDNT_HAVE 0x4D01 // "YOU SHOULDN'T HAVE DONE THAT." after the Song of Time

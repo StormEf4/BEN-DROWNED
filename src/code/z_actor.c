@@ -47,6 +47,8 @@ struct Actor* gCameraDriftActor;
 #include "assets/objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 #include "assets/objects/object_bdoor/object_bdoor.h"
 
+#include "ben/ben.h" // BEN: Chaos Mode
+
 #define ACTOR_AUDIO_FLAG_SFX_ACTOR_POS_1 (1 << 0)
 #define ACTOR_AUDIO_FLAG_SFX_ACTOR_POS_2 (1 << 1) // identical behavior to ACTOR_AUDIO_FLAG_SFX_ACTOR_POS_1
 #define ACTOR_AUDIO_FLAG_SFX_CENTERED_1 (1 << 2)
@@ -2650,6 +2652,9 @@ Actor* Actor_UpdateActor(UpdateActor_Params* params) {
                 }
 
                 actor->update(actor, play);
+                if (BEN_CHAOS_ON) { // BEN: Chaos Mode: watching, stalking (ben_chaos.c)
+                    Ben_ChaosActorUpdate(play, actor);
+                }
                 DynaPoly_UnsetAllInteractFlags(play, &play->colCtx.dyna, actor);
             }
 
@@ -2712,6 +2717,10 @@ void Actor_UpdateAll(PlayState* play, ActorContext* actorCtx) {
     }
 
     Actor_SpawnSetupActors(play, actorCtx);
+
+    if (BEN_CHAOS_ON) { // BEN: Chaos Mode
+        Ben_ChaosUpdate(play);
+    }
 
     if (actorCtx->unk2 != 0) {
         actorCtx->unk2--;
@@ -2794,6 +2803,7 @@ void Actor_UpdateAll(PlayState* play, ActorContext* actorCtx) {
 
 void Actor_Draw(PlayState* play, Actor* actor) {
     Lights* light;
+    s32 chaosTint = false; // BEN: Chaos Mode
 
     OPEN_DISPS(play->state.gfxCtx);
 
@@ -2820,6 +2830,9 @@ void Actor_Draw(PlayState* play, Actor* actor) {
                                      actor->world.pos.z, &actor->shape.rot);
     }
 
+    if (BEN_CHAOS_ON) { // BEN: Chaos Mode: every NPC and enemy horrific (ben_chaos.c)
+        chaosTint = Ben_ChaosActorDraw(play, actor);
+    }
     Matrix_Scale(actor->scale.x, actor->scale.y, actor->scale.z, MTXMODE_APPLY);
     Actor_SetObjectDependency(play, actor);
 
@@ -2851,6 +2864,10 @@ void Actor_Draw(PlayState* play, Actor* actor) {
     }
 
     actor->draw(actor, play);
+
+    if (chaosTint) { // BEN: Chaos Mode
+        Ben_ChaosActorDrawEnd(play);
+    }
 
     if (actor->colorFilterTimer != 0) {
         if (actor->colorFilterParams & COLORFILTER_BUFFLAG_XLU) {
