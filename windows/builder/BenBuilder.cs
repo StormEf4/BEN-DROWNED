@@ -379,7 +379,7 @@ namespace BenDrowned
                             "The same story, with Termina going wrong around it and visitors from other legends.",
                             true),
             new BuildOption("chaos", "CHAOS", "Chaos Mode",
-                            "The Expanded Horror turned up: its scares come three times as often, closer, faster and for longer, and nothing waits for the story to allow it. Needs the Expanded Horror.",
+                            "The Expanded Horror turned up: three times as often, closer, faster and for longer.",
                             false) { Needs = "expanded" },
             new BuildOption("skipIntro", "SKIP_INTRO", "Skip the intro",
                             "New files start in South Clock Town as human Link. Handy for testing.", true),
@@ -421,8 +421,8 @@ namespace BenDrowned
             BackColor = ColBack;
             ForeColor = ColText;
             Font = new Font("Segoe UI", 9.75f);
-            ClientSize = new Size(620, 960);
-            MinimumSize = new Size(560, 900);
+            ClientSize = new Size(620, 1000);
+            MinimumSize = new Size(560, 940);
             StartPosition = FormStartPosition.CenterScreen;
             DoubleBuffered = true;
             SetStyle(ControlStyles.ResizeRedraw, true);
