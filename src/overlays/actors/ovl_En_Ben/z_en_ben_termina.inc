@@ -37,50 +37,57 @@
  * of the SCP Foundation's come the same way (En_Ben_Scp173, 096 and 106; DECISIONS D18): the sculpture in the temples
  * and dark places, the shy one in the open country, the old man in the swamp and the graveyard at night and under the
  * graveyard.
+ *
+ * Chaos Mode (BEN_CHAOS, DECISIONS D19) is all of this turned up, not a copy of it: the numbers below go through
+ * ben.h's BEN_CHAOS_* (waits a third as long, scares half as long again, closer, stronger), every thing on the list
+ * can happen from Session 3, the visitors are twice as likely and come back sooner, and another can come once one has
+ * gone. Wrap any new number here the same way and Chaos Mode follows it.
  */
 
-#define EN_BEN_TERMINA_FIRST 900           // after you arrive, the first thing is at least this long (45 s)
-#define EN_BEN_TERMINA_EVERY 2400          // then at least this long between them (2 min)
-#define EN_BEN_TERMINA_RANGE 2400          // plus up to this much more
-#define EN_BEN_TERMINA_SOONER 300          // each session past the third takes this off the wait (Session 7: 1-3 min)
-#define EN_BEN_TERMINA_RETRY 100           // if now's no good (you're talking), try again this soon
-#define EN_BEN_TERMINA_STARE_DIST 600.0f   // only people this close, and on screen
-#define EN_BEN_TERMINA_STARE_FRAMES 70     // and they stare this long
-#define EN_BEN_TERMINA_CROWD_DIST 900.0f   // everybody: everybody this close
-#define EN_BEN_TERMINA_CROWD_FEWEST 2      // and there have to be at least this many of them
-#define EN_BEN_TERMINA_CROWD_FRAMES 90     // turned this long
-#define EN_BEN_TERMINA_FIGURE_DIST 1200.0f // the figure: this far off
+#define EN_BEN_TERMINA_FIRST BEN_CHAOS_SOONER(900)  // after you arrive, the first thing is at least this long (45 s)
+#define EN_BEN_TERMINA_EVERY BEN_CHAOS_SOONER(2400) // then at least this long between them (2 min)
+#define EN_BEN_TERMINA_RANGE BEN_CHAOS_SOONER(2400) // plus up to this much more
+// each session past the third takes this much off the wait (Session 7: 1-3 min)
+#define EN_BEN_TERMINA_SOONER BEN_CHAOS_SOONER(300)
+#define EN_BEN_TERMINA_RETRY 100                             // if now's no good (you're talking), try again this soon
+#define EN_BEN_TERMINA_STARE_DIST 600.0f                     // only people this close, and on screen
+#define EN_BEN_TERMINA_STARE_FRAMES BEN_CHAOS_LONGER(70)     // and they stare this long
+#define EN_BEN_TERMINA_CROWD_DIST 900.0f                     // everybody: everybody this close
+#define EN_BEN_TERMINA_CROWD_FEWEST 2                        // and there have to be at least this many of them
+#define EN_BEN_TERMINA_CROWD_FRAMES BEN_CHAOS_LONGER(90)     // turned this long
+#define EN_BEN_TERMINA_FIGURE_DIST BEN_CHAOS_CLOSER(1200.0f) // the figure: this far off
 #define EN_BEN_TERMINA_FIGURE_ANGLE 0x1600 // and this far round from where the camera looks: the edge of the screen
 #define EN_BEN_TERMINA_FIGURE_MIDDLE 0.45f // looking straight at it: it's this near the middle of the screen
 #define EN_BEN_TERMINA_FIGURE_SEEN 6       // looked at like that this long, and it's gone
-#define EN_BEN_TERMINA_FIGURE_LONGEST 120  // and it's gone after this long whatever you do (6 s)
-#define EN_BEN_TERMINA_LAUGH_DIST 900.0f   // the laugh: this far behind you
-#define EN_BEN_TERMINA_MUSIC_FRAMES 100    // the music sags for this long (5 s)
-#define EN_BEN_TERMINA_MUSIC_TEMPO 70      // to this tempo (percent)
-#define EN_BEN_TERMINA_MUSIC_FREQ 820      // and this pitch (1000 = normal)
-#define EN_BEN_TERMINA_MUSIC_EASE 30       // easing in and out over this long
-#define EN_BEN_TERMINA_CLOCK_FRAMES 400    // the clock stops for this long (20 s)
-#define EN_BEN_TERMINA_TATL_LINES 4        // what Tatl might say (BEN_TEXT_TATL_1 on)
-#define EN_BEN_TERMINA_MELODY_VOLUME 45    // your song backwards, this loud (the statue's is 80)
-#define EN_BEN_TERMINA_MELODY_LONGEST 300  // and never longer than this
-#define EN_BEN_TERMINA_GREY 150            // the colour goes this far (0-255)
-#define EN_BEN_TERMINA_GREY_FRAMES 80      // for this long (4 s)
-#define EN_BEN_TERMINA_GREY_STEP 4         // fading this much a frame
-#define EN_BEN_TERMINA_SILENCE_FRAMES 120  // the music's gone for this long (6 s)
-#define EN_BEN_TERMINA_HEART_FRAMES 100    // your heart, this long (5 s)
-#define EN_BEN_TERMINA_FOG_STEP 6          // the fog comes in this much a frame (0-255)
-#define EN_BEN_TERMINA_FOG_HOLD 80         // and stays this long before it lifts
-#define EN_BEN_TERMINA_ALARM_EVERY 12      // the hearts beep this often
-#define EN_BEN_TERMINA_ALARM_BEEPS 6       // this many times
-#define EN_BEN_TERMINA_BEHIND_DIST 170.0f  // it's this far behind you
-#define EN_BEN_TERMINA_BEHIND_SEEN 4       // in view this long and it's gone
-#define EN_BEN_TERMINA_BEHIND_LONGEST 200  // and gone after this long anyway (10 s)
-#define EN_BEN_TERMINA_BLINK_DIST 450.0f   // the blink: it's this far in front of you
-#define EN_BEN_TERMINA_BLINK_DARK 4        // each blink is this long
-#define EN_BEN_TERMINA_BLINK_SHOWN 26      // and it's there this long between them
-#define EN_BEN_TERMINA_WRONG_FRAMES 40     // Link's legs go the wrong way this long (2 s)
-#define EN_BEN_VISITOR_FIRST 400           // a visitor: at least this long after you arrive (20 s)
-#define EN_BEN_VISITOR_RANGE 800           // plus up to this much more (so 20-60 s)
+#define EN_BEN_TERMINA_FIGURE_LONGEST BEN_CHAOS_LONGER(120)  // and it's gone after this long whatever you do (6 s)
+#define EN_BEN_TERMINA_LAUGH_DIST BEN_CHAOS_CLOSER(900.0f)   // the laugh: this far behind you
+#define EN_BEN_TERMINA_MUSIC_FRAMES BEN_CHAOS_LONGER(100)    // the music sags for this long (5 s)
+#define EN_BEN_TERMINA_MUSIC_TEMPO BEN_CHAOS_WORSE(100, 70)  // to this tempo (percent)
+#define EN_BEN_TERMINA_MUSIC_FREQ BEN_CHAOS_WORSE(1000, 820) // and this pitch (1000 = normal)
+#define EN_BEN_TERMINA_MUSIC_EASE 30                         // easing in and out over this long
+#define EN_BEN_TERMINA_CLOCK_FRAMES BEN_CHAOS_LONGER(400)    // the clock stops for this long (20 s)
+#define EN_BEN_TERMINA_TATL_LINES 4                          // what Tatl might say (BEN_TEXT_TATL_1 on)
+// your song backwards, this loud (the statue's is 80)
+#define EN_BEN_TERMINA_MELODY_VOLUME MIN(BEN_CHAOS_WORSE(0, 45), 127)
+#define EN_BEN_TERMINA_MELODY_LONGEST BEN_CHAOS_LONGER(300)   // and never longer than this
+#define EN_BEN_TERMINA_GREY MIN(BEN_CHAOS_WORSE(0, 150), 255) // the colour goes this far (0-255)
+#define EN_BEN_TERMINA_GREY_FRAMES BEN_CHAOS_LONGER(80)       // for this long (4 s)
+#define EN_BEN_TERMINA_GREY_STEP 4                            // fading this much a frame
+#define EN_BEN_TERMINA_SILENCE_FRAMES BEN_CHAOS_LONGER(120)   // the music's gone for this long (6 s)
+#define EN_BEN_TERMINA_HEART_FRAMES BEN_CHAOS_LONGER(100)     // your heart, this long (5 s)
+#define EN_BEN_TERMINA_FOG_STEP 6                             // the fog comes in this much a frame (0-255)
+#define EN_BEN_TERMINA_FOG_HOLD BEN_CHAOS_LONGER(80)          // and stays this long before it lifts
+#define EN_BEN_TERMINA_ALARM_EVERY 12                         // the hearts beep this often
+#define EN_BEN_TERMINA_ALARM_BEEPS BEN_CHAOS_MORE(6)          // this many times
+#define EN_BEN_TERMINA_BEHIND_DIST BEN_CHAOS_CLOSER(170.0f)   // it's this far behind you
+#define EN_BEN_TERMINA_BEHIND_SEEN 4                          // in view this long and it's gone
+#define EN_BEN_TERMINA_BEHIND_LONGEST BEN_CHAOS_LONGER(200)   // and gone after this long anyway (10 s)
+#define EN_BEN_TERMINA_BLINK_DIST BEN_CHAOS_CLOSER(450.0f)    // the blink: it's this far in front of you
+#define EN_BEN_TERMINA_BLINK_DARK 4                           // each blink is this long
+#define EN_BEN_TERMINA_BLINK_SHOWN 26                         // and it's there this long between them
+#define EN_BEN_TERMINA_WRONG_FRAMES BEN_CHAOS_LONGER(40)      // Link's legs go the wrong way this long (2 s)
+#define EN_BEN_VISITOR_FIRST BEN_CHAOS_SOONER(400)            // a visitor: at least this long after you arrive (20 s)
+#define EN_BEN_VISITOR_RANGE BEN_CHAOS_SOONER(800)            // plus up to this much more (so 20-60 s)
 
 typedef enum EnBenTerminaEvent {
     /*  0 */ EN_BEN_TERMINA_WAIT,
@@ -245,7 +252,7 @@ s32 EnBen_TryVisitor(EnBen* this, PlayState* play) {
         EnBenVisitorLine* line = &sVisitors[(start + n) % ARRAY_COUNT(sVisitors)];
 
         if ((line->sceneId != play->sceneId) || (line->nightOnly && !gSaveContext.save.isNight) ||
-            !Ben_VisitorReady(line->visitor) || (Rand_ZeroOne() >= line->chance)) {
+            !Ben_VisitorReady(line->visitor) || (Rand_ZeroOne() >= BEN_CHAOS_LIKELIER(line->chance))) {
             continue;
         }
         this->other = Actor_Spawn(&play->actorCtx, play, sVisitorActors[line->visitor], player->actor.world.pos.x,
@@ -533,17 +540,18 @@ s32 EnBen_TerminaStart(EnBen* this, PlayState* play, s32 event) {
 
 /**
  * Picks one of the session's things at random (never the last one again), trying the rest in turn if it can't happen
- * here and now.
+ * here and now. In Chaos Mode every one of them can happen from the start, not just the session's.
  */
 void EnBen_TerminaPick(EnBen* this, PlayState* play) {
     s32 count = ARRAY_COUNT(sTerminaEvents);
     s32 first = (s32)Rand_ZeroFloat(count) % count;
+    s32 session = BEN_CHAOS_ON ? BEN_SESSION_FREE : Ben_GetSession();
     s32 i;
 
     for (i = 0; i < count; i++) {
         EnBenTerminaLine* line = &sTerminaEvents[(first + i) % count];
 
-        if ((line->fromSession > Ben_GetSession()) || (line->event == this->lastEvent)) {
+        if ((line->fromSession > session) || (line->event == this->lastEvent)) {
             continue;
         }
         if (EnBen_TerminaStart(this, play, line->event)) {
@@ -612,6 +620,10 @@ void EnBen_Termina(EnBen* this, PlayState* play) {
         case EN_BEN_TERMINA_VISITOR: // nothing else while it's here, and a long quiet after
             if (!EnBen_VisitorHere(play, this->other)) {
                 EnBen_TerminaEnd(this, play);
+                if (BEN_CHAOS_ON) { // in Chaos Mode, another may come after it, if one's free to
+                    this->visitorTried = false;
+                    this->visitorTimer = EN_BEN_VISITOR_FIRST + (s32)Rand_ZeroFloat(EN_BEN_VISITOR_RANGE);
+                }
             }
             return;
 

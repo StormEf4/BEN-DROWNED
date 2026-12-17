@@ -20,6 +20,8 @@
  *    moves in the dark, and in the dark his face is the only thing you can see. Leave the room, or he reaches you: the
  *    clock jumps an hour on, and you're a heart down.
  * None of them can kill Link. Whatever they do to the screen, the lights or the music is put back when they go.
+ * In Chaos Mode (BEN_CHAOS, DECISIONS D19) the numbers wrapped in BEN_CHAOS_* below are turned up: they come closer,
+ * faster and stay longer. Wrap a new one the same way and Chaos Mode follows it.
  */
 
 #include "overlays/actors/ovl_En_Ben_Visitor/z_en_ben_visitor.h"
@@ -31,63 +33,63 @@
 #define VISITOR_LOOKED_AT 0.45f  // looking straight at it: it's this near the middle of the screen
 #define VISITOR_STEP_SFX NA_SE_PL_WALK_GROUND
 
-#define TALL_FIRST_DIST 1300.0f // where the Tall Man stands the first time
-#define TALL_CLOSER 0.72f       // each time he moves, this much of the way he was
-#define TALL_CLOSEST 280.0f     // and never closer than this
-#define TALL_MOVE_UNSEEN 50     // out of your sight this long after you've seen him, and he's somewhere closer
-#define TALL_MOVE_UNNOTICED 300 // if you never find him, he comes closer anyway
-#define TALL_LONGEST 1800       // after this long (90 s), the next time you look away he's gone
-#define TALL_NOISE_SEEN 3       // static per frame you look straight at him
-#define TALL_NOISE_NEAR 7       // plus up to this much more the closer he is
-#define TALL_NOISE_EDGE 1       // and per frame he's anywhere on screen
-#define TALL_NOISE_FADE 2       // and it fades this fast while he isn't
-#define TALL_NOISE_SOUND 40     // above this you hear it
-#define TALL_GRAB_DIST 360.0f   // stare at him this close
-#define TALL_GRAB_FRAMES 25     // for this long, and he has you
-#define TALL_TENDRILS 150       // static above this, and you see what's on his back
-#define TALL_CAUGHT_SHOW 20     // caught: he's right there this long
-#define TALL_CAUGHT_BLACK 40    // then black over this long
-#define TALL_CAUGHT_VOID 70     // and then you're back at the way in
-#define TALL_CAUGHT_DIST 110.0f // how close he is
-#define TALL_DAMAGE 0x10        // a heart
+#define TALL_FIRST_DIST BEN_CHAOS_CLOSER(1300.0f) // where the Tall Man stands the first time
+#define TALL_CLOSER 0.72f                         // each time he moves, this much of the way he was
+#define TALL_CLOSEST 280.0f                       // and never closer than this
+#define TALL_MOVE_UNSEEN BEN_CHAOS_SOONER(50)     // out of your sight this long after you've seen him: he's closer
+#define TALL_MOVE_UNNOTICED BEN_CHAOS_SOONER(300) // if you never find him, he comes closer anyway
+#define TALL_LONGEST BEN_CHAOS_LONGER(1800)       // after this long (90 s), the next time you look away he's gone
+#define TALL_NOISE_SEEN BEN_CHAOS_MORE(3)         // static per frame you look straight at him
+#define TALL_NOISE_NEAR BEN_CHAOS_MORE(7)         // plus up to this much more the closer he is
+#define TALL_NOISE_EDGE 1                         // and per frame he's anywhere on screen
+#define TALL_NOISE_FADE 2                         // and it fades this fast while he isn't
+#define TALL_NOISE_SOUND 40                       // above this you hear it
+#define TALL_GRAB_DIST 360.0f                     // stare at him this close
+#define TALL_GRAB_FRAMES 25                       // for this long, and he has you
+#define TALL_TENDRILS 150                         // static above this, and you see what's on his back
+#define TALL_CAUGHT_SHOW 20                       // caught: he's right there this long
+#define TALL_CAUGHT_BLACK 40                      // then black over this long
+#define TALL_CAUGHT_VOID 70                       // and then you're back at the way in
+#define TALL_CAUGHT_DIST 110.0f                   // how close he is
+#define TALL_DAMAGE 0x10                          // a heart
 
-#define SMILE_FIRST_DIST 1100.0f // the Smiling Man starts a long way down the street
-#define SMILE_SPEED_SEEN 1.4f    // dancing towards you while you watch
-#define SMILE_SPEED_UNSEEN 4.5f  // and while you don't
-#define SMILE_HOP_SPEED 0x900    // the dance's beat
-#define SMILE_SWAY 0x2400        // each hop goes this far to the side
-#define SMILE_HOP_HEIGHT 1400.0f // and this high (model units)
-#define SMILE_CATCH 75.0f        // this close and he has you
-#define SMILE_ESCAPE 1900.0f     // this far and you got away
-#define SMILE_LOST 100           // or out of his sight this long (5 s)
-#define SMILE_LOST_NEAR 450.0f   // while he isn't this close
-#define SMILE_STUCK 60           // nowhere to dance for this long, and he gives up
-#define SMILE_LONGEST 1500       // and after this long anyway (75 s)
-#define SMILE_LEAVE_SPEED 2.0f   // walking away
-#define SMILE_LEAVE_LONGEST 120  // gone once you look away after this long
-#define SMILE_LEAVE_LATEST 400   // or after this long, whatever you do
-#define SMILE_CAUGHT_LEAN 25     // caught: his face in yours this long
-#define SMILE_CAUGHT_BLACK 40    // then black this long
-#define SMILE_DAMAGE 0x20        // two hearts
+#define SMILE_FIRST_DIST BEN_CHAOS_CLOSER(1100.0f) // the Smiling Man starts a long way down the street
+#define SMILE_SPEED_SEEN BEN_CHAOS_FASTER(1.4f)    // dancing towards you while you watch
+#define SMILE_SPEED_UNSEEN BEN_CHAOS_FASTER(4.5f)  // and while you don't
+#define SMILE_HOP_SPEED 0x900                      // the dance's beat
+#define SMILE_SWAY 0x2400                          // each hop goes this far to the side
+#define SMILE_HOP_HEIGHT 1400.0f                   // and this high (model units)
+#define SMILE_CATCH 75.0f                          // this close and he has you
+#define SMILE_ESCAPE 1900.0f                       // this far and you got away
+#define SMILE_LOST BEN_CHAOS_LONGER(100)           // or out of his sight this long (5 s)
+#define SMILE_LOST_NEAR 450.0f                     // while he isn't this close
+#define SMILE_STUCK 60                             // nowhere to dance for this long, and he gives up
+#define SMILE_LONGEST BEN_CHAOS_LONGER(1500)       // and after this long anyway (75 s)
+#define SMILE_LEAVE_SPEED 2.0f                     // walking away
+#define SMILE_LEAVE_LONGEST 120                    // gone once you look away after this long
+#define SMILE_LEAVE_LATEST 400                     // or after this long, whatever you do
+#define SMILE_CAUGHT_LEAN 25                       // caught: his face in yours this long
+#define SMILE_CAUGHT_BLACK 40                      // then black this long
+#define SMILE_DAMAGE 0x20                          // two hearts
 
-#define SLEEP_FIRST_DIST 650.0f // he's somewhere in the room you aren't looking
-#define SLEEP_LIGHT_FIRST 90    // the lights go out this long after he's there
-#define SLEEP_LIGHT 110         // then they're on this long
-#define SLEEP_LIGHT_RANGE 60    // plus up to this much
-#define SLEEP_LIGHT_SHORTER 15  // a little less every time
+#define SLEEP_FIRST_DIST BEN_CHAOS_CLOSER(650.0f) // he's somewhere in the room you aren't looking
+#define SLEEP_LIGHT_FIRST BEN_CHAOS_SOONER(90)    // the lights go out this long after he's there
+#define SLEEP_LIGHT BEN_CHAOS_SOONER(110)         // then they're on this long
+#define SLEEP_LIGHT_RANGE 60                      // plus up to this much
+#define SLEEP_LIGHT_SHORTER 15                    // a little less every time
 #define SLEEP_LIGHT_SHORTEST 40
-#define SLEEP_DARK 70       // and out this long
-#define SLEEP_DARK_RANGE 40 // plus up to this much
-#define SLEEP_DARK_STEP 8   // going out and coming on this fast (0-255 a frame)
-#define SLEEP_FLICKER 12    // Screen flashes on: the lights stutter for this long as they go
-#define SLEEP_MOVES 200     // he moves once it's this dark
-#define SLEEP_STEP_EVERY 22 // a step this often
-#define SLEEP_STEP 75.0f    // this long
-#define SLEEP_CATCH 85.0f   // this close in the dark and he has you
-#define SLEEP_LONGEST 1500  // after this long (75 s), the next time the lights come back he isn't there
-#define SLEEP_FOG_NEAR 900  // in the dark the fog starts this near (0-1000)
-#define SLEEP_BLACK 60      // after "Go to sleep.", black this long
-#define SLEEP_DAMAGE 0x10   // a heart
+#define SLEEP_DARK BEN_CHAOS_LONGER(70)      // and out this long
+#define SLEEP_DARK_RANGE 40                  // plus up to this much
+#define SLEEP_DARK_STEP 8                    // going out and coming on this fast (0-255 a frame)
+#define SLEEP_FLICKER 12                     // Screen flashes on: the lights stutter for this long as they go
+#define SLEEP_MOVES 200                      // he moves once it's this dark
+#define SLEEP_STEP_EVERY 22                  // a step this often
+#define SLEEP_STEP 75.0f                     // this long
+#define SLEEP_CATCH 85.0f                    // this close in the dark and he has you
+#define SLEEP_LONGEST BEN_CHAOS_LONGER(1500) // after this long (75 s), when the lights come back he isn't there
+#define SLEEP_FOG_NEAR 900                   // in the dark the fog starts this near (0-1000)
+#define SLEEP_BLACK 60                       // after "Go to sleep.", black this long
+#define SLEEP_DAMAGE 0x10                    // a heart
 #define SLEEP_CLICK NA_SE_EV_FOOT_SWITCH
 
 #include "overlays/actors/ovl_En_Ben_Visitor/z_en_ben_visitor_kit.inc"
