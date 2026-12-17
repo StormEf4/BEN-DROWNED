@@ -21,6 +21,8 @@
  *    walls, leaving pools behind, and sinks and comes up again closer. A light arrow near him sends him back down. If
  *    he reaches you, he takes you down with him: two hearts, and the way in.
  * None of them can kill Link. Whatever they do to the screen or the music is put back when they go.
+ * In Chaos Mode (BEN_CHAOS, DECISIONS D19) the numbers wrapped in BEN_CHAOS_* below are turned up: they come closer,
+ * faster and stay longer. Wrap a new one the same way and Chaos Mode follows it.
  */
 
 #include "overlays/actors/ovl_En_Ben_Visitor/z_en_ben_visitor.h"
@@ -32,42 +34,42 @@
 #define VISITOR_PLACE_GIVE_UP 60 // if there's nowhere to stand for this long after it's sent, it doesn't come
 #define SCP_FAR_GONE 1800.0f     // this far away and out of sight, and it's gone
 
-#define STATUE_FIRST_DIST 700.0f // SCP-173 comes where you aren't looking, this far off
-#define STATUE_BLINK_EVERY 80    // Link blinks this often
-#define STATUE_BLINK_RANGE 40    // plus up to this much
-#define STATUE_BLINK_SHUT 4      // Screen flashes on: the eyes shut this long, all at once
-#define STATUE_BLINK_FADE 6      // off: closing and opening over this long each
-#define STATUE_BLINK_HELD 4      // and shut this long between
-#define STATUE_LEAP 220.0f       // in a blink, it comes this far
-#define STATUE_SLIDE 10.0f       // out of your sight, this fast
-#define STATUE_SLIDE_AFTER 8     // once you've looked away this long
-#define STATUE_SCRAPE_EVERY 8    // the scrape, this often as it slides
-#define STATUE_CATCH 55.0f       // this close while you can't see it, and it has you
-#define STATUE_LONGEST 1800      // after this long (90 s), the next time you look away it's gone
-#define STATUE_CAUGHT_SHOW 15    // caught: it's there in front of you this long
-#define STATUE_CAUGHT_VOID 45    // and then black until you're back at the way in
-#define STATUE_DAMAGE 0x30       // three hearts
+#define STATUE_FIRST_DIST BEN_CHAOS_CLOSER(700.0f) // SCP-173 comes where you aren't looking, this far off
+#define STATUE_BLINK_EVERY 80                      // Link blinks this often
+#define STATUE_BLINK_RANGE 40                      // plus up to this much
+#define STATUE_BLINK_SHUT 4                        // Screen flashes on: the eyes shut this long, all at once
+#define STATUE_BLINK_FADE 6                        // off: closing and opening over this long each
+#define STATUE_BLINK_HELD 4                        // and shut this long between
+#define STATUE_LEAP BEN_CHAOS_MORE(220.0f)         // in a blink, it comes this far
+#define STATUE_SLIDE BEN_CHAOS_FASTER(10.0f)       // out of your sight, this fast
+#define STATUE_SLIDE_AFTER 8                       // once you've looked away this long
+#define STATUE_SCRAPE_EVERY 8                      // the scrape, this often as it slides
+#define STATUE_CATCH 55.0f                         // this close while you can't see it, and it has you
+#define STATUE_LONGEST BEN_CHAOS_LONGER(1800)      // after this long (90 s), the next time you look away it's gone
+#define STATUE_CAUGHT_SHOW 15                      // caught: it's there in front of you this long
+#define STATUE_CAUGHT_VOID 45                      // and then black until you're back at the way in
+#define STATUE_DAMAGE 0x30                         // three hearts
 #define STATUE_SCRAPE NA_SE_EV_ROCK_SLIDE
 #define STATUE_SLIDE_SFX NA_SE_EV_OBJECT_SLIDE
 #define STATUE_SNAP NA_SE_EV_WOODBOX_BREAK
 
-#define SHY_FIRST_DIST 1100.0f // SCP-096 is a long way off, where you can see it
-#define SHY_PACE 150.0f        // pacing this far either side of where it came
+#define SHY_FIRST_DIST BEN_CHAOS_CLOSER(1100.0f) // SCP-096 is a long way off, where you can see it
+#define SHY_PACE 150.0f                          // pacing this far either side of where it came
 #define SHY_PACE_SPEED 0.8f
-#define SHY_TURN_CHANCE 0.004f // now and then (about every 12 s) it turns round
-#define SHY_TURN 70            // for this long
-#define SHY_SEE_DIST 1500.0f   // you can make out its face from this far
-#define SHY_FACE_ARC 0x2000    // when it's turned this near to you
-#define SHY_FACE_MIDDLE 0.6f   // and it's this near the middle of the screen
-#define SHY_FACE_FRAMES 4      // for this long: a glimpse is enough
-#define SHY_UPSET 160          // then it screams into its hands this long (8 s) before it comes
+#define SHY_TURN_CHANCE BEN_CHAOS_LIKELIER(0.004f) // now and then (about every 12 s) it turns round
+#define SHY_TURN 70                                // for this long
+#define SHY_SEE_DIST 1500.0f                       // you can make out its face from this far
+#define SHY_FACE_ARC 0x2000                        // when it's turned this near to you
+#define SHY_FACE_MIDDLE 0.6f                       // and it's this near the middle of the screen
+#define SHY_FACE_FRAMES 4                          // for this long: a glimpse is enough
+#define SHY_UPSET BEN_CHAOS_SOONER(160)            // then it screams into its hands this long (8 s) before it comes
 #define SHY_SCREAM_EVERY 40
-#define SHY_SPEED_DIV 60.0f // coming for you at its distance over this a frame
-#define SHY_SPEED_MIN 6.5f  // at least this (Link running is about 6)
-#define SHY_SPEED_MAX 16.0f // and at most this
+#define SHY_SPEED_DIV 60.0f                   // coming for you at its distance over this a frame
+#define SHY_SPEED_MIN BEN_CHAOS_FASTER(6.5f)  // at least this (Link running is about 6)
+#define SHY_SPEED_MAX BEN_CHAOS_FASTER(16.0f) // and at most this
 #define SHY_CATCH 60.0f
-#define SHY_CHASE_LONGEST 900 // after this long (45 s) it gives up, and sits
-#define SHY_SIT_GONE 40       // and once you've looked away from it this long, it's gone
+#define SHY_CHASE_LONGEST BEN_CHAOS_LONGER(900) // after this long (45 s) it gives up, and sits
+#define SHY_SIT_GONE 40                         // and once you've looked away from it this long, it's gone
 #define SHY_CALM_LONGEST 2400 // if you never see its face, it's gone after this long (2 min) once you look away
 #define SHY_CAUGHT_SHOW 20
 #define SHY_CAUGHT_VOID 50
@@ -75,22 +77,22 @@
 #define SHY_SCREAM NA_SE_EN_HALF_REDEAD_SCREAME
 #define SHY_MOAN NA_SE_EN_REDEAD_WEAKENED1
 
-#define OLD_FIRST_DIST 600.0f // SCP-106 comes up where you aren't looking
-#define OLD_RISE 4            // coming up and going down this fast (0-255 a frame)
-#define OLD_SPEED 2.2f        // walking to you, through anything
-#define OLD_MARK_EVERY 30     // leaving a pool this often
-#define OLD_SINK_EVERY 400    // going down and coming up again closer this often
-#define OLD_SINK_RANGE 120    // plus up to this much
-#define OLD_CLOSER 0.7f       // this much of the way he was
+#define OLD_FIRST_DIST BEN_CHAOS_CLOSER(600.0f) // SCP-106 comes up where you aren't looking
+#define OLD_RISE 4                              // coming up and going down this fast (0-255 a frame)
+#define OLD_SPEED BEN_CHAOS_FASTER(2.2f)        // walking to you, through anything
+#define OLD_MARK_EVERY 30                       // leaving a pool this often
+#define OLD_SINK_EVERY BEN_CHAOS_SOONER(400)    // going down and coming up again closer this often
+#define OLD_SINK_RANGE 120                      // plus up to this much
+#define OLD_CLOSER 0.7f                         // this much of the way he was
 #define OLD_CLOSEST 250.0f
 #define OLD_CATCH 60.0f
-#define OLD_LONGEST 1800      // after this long (90 s), he goes down and doesn't come up
-#define OLD_LIGHT_DIST 150.0f // a light arrow this close and he goes down
-#define OLD_CAUGHT_DOWN 40    // caught: everything goes the colour of him over this long
-#define OLD_CAUGHT_VOID 70    // and then you're back at the way in
-#define OLD_DAMAGE 0x20       // two hearts
-#define OLD_POOL_SCALE 0.012f // the pool he stands in
-#define OLD_MARK_SCALE 0.007f // the pools he leaves
+#define OLD_LONGEST BEN_CHAOS_LONGER(1800) // after this long (90 s), he goes down and doesn't come up
+#define OLD_LIGHT_DIST 150.0f              // a light arrow this close and he goes down
+#define OLD_CAUGHT_DOWN 40                 // caught: everything goes the colour of him over this long
+#define OLD_CAUGHT_VOID 70                 // and then you're back at the way in
+#define OLD_DAMAGE 0x20                    // two hearts
+#define OLD_POOL_SCALE 0.012f              // the pool he stands in
+#define OLD_MARK_SCALE 0.007f              // the pools he leaves
 #define OLD_BUBBLE NA_SE_EV_WATER_BUBBLE
 #define OLD_GROAN NA_SE_EN_REDEAD_AIM
 

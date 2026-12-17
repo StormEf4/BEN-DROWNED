@@ -41,6 +41,7 @@ namespace BenDrowned
         public CheckBox Box;      // whether it's on; a choice's isn't shown, its two buttons set it
         public string OffLabel;   // when set, a choice of two: OffLabel (off) or Label (on)
         public string OffHint;
+        public string Needs;      // when set, the Key of an option that must be on for this one to count (greyed out if not)
         public RadioButton OffChoice;
         public RadioButton OnChoice;
 
@@ -280,10 +281,11 @@ namespace BenDrowned
             g.Clear(c.BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var box = new Rectangle(2, (c.Height - Mark) / 2, Mark - 2, Mark - 2);
-            var edge = hot ? Color.FromArgb(255, 214, 120) : BuilderForm.ColGold;
-            using (var fill = new SolidBrush(on ? BuilderForm.ColAccent : BuilderForm.ColBack))
+            bool off = !c.Enabled; // greyed out: everything dim, the tick too
+            var edge = off ? BuilderForm.ColPurple : hot ? Color.FromArgb(255, 214, 120) : BuilderForm.ColGold;
+            using (var fill = new SolidBrush(on && !off ? BuilderForm.ColAccent : BuilderForm.ColBack))
             using (var pen = new Pen(edge, 2f))
-            using (var mark = new Pen(BuilderForm.ColText, 3f) { StartCap = LineCap.Round, EndCap = LineCap.Round,
+            using (var mark = new Pen(off ? BuilderForm.ColDim : BuilderForm.ColText, 3f) { StartCap = LineCap.Round, EndCap = LineCap.Round,
                                                                 LineJoin = LineJoin.Round }) {
                 if (round) {
                     g.FillEllipse(fill, box);
@@ -304,7 +306,8 @@ namespace BenDrowned
             }
             var size = TextRenderer.MeasureText(c.Text, c.Font);
             TextRenderer.DrawText(g, c.Text, c.Font, new Point(Mark + Gap, (c.Height - size.Height) / 2),
-                                  hot ? Color.White : BuilderForm.ColText, TextFormatFlags.NoPrefix);
+                                  off ? Color.FromArgb(124, 108, 132) : hot ? Color.White : BuilderForm.ColText,
+                                  TextFormatFlags.NoPrefix);
         }
     }
 
@@ -375,6 +378,9 @@ namespace BenDrowned
                             "The Expanded Horror",
                             "The same story, with Termina going wrong around it and visitors from other legends.",
                             true),
+            new BuildOption("chaos", "CHAOS", "Chaos Mode",
+                            "The Expanded Horror turned up: its scares come three times as often, closer, faster and for longer, and nothing waits for the story to allow it. Needs the Expanded Horror.",
+                            false) { Needs = "expanded" },
             new BuildOption("skipIntro", "SKIP_INTRO", "Skip the intro",
                             "New files start in South Clock Town as human Link. Handy for testing.", true),
             new BuildOption("flashes", "FLASHES", "Screen flashes",
@@ -612,6 +618,12 @@ namespace BenDrowned
                     y += 6;
                 }
             }
+            foreach (var option in Options) {
+                if (option.Needs != null) {
+                    Find(option.Needs).Box.CheckedChanged += delegate { UpdateNeeds(); };
+                }
+            }
+            UpdateNeeds();
             optionsBox.Controls.Add(new Label {
                 Text = "More options will show up here as the hack grows.",
                 ForeColor = ColDim,
@@ -902,7 +914,8 @@ namespace BenDrowned
 
             foreach (var option in Options) {
                 if (option.OptKey != null) {
-                    Wsl(distro, false, "bash", ben, "config", "OPT_" + option.OptKey, IsChecked(option) ? "1" : "0");
+                    bool on = IsChecked(option) && (option.Needs == null || IsChecked(Find(option.Needs)));
+                Wsl(distro, false, "bash", ben, "config", "OPT_" + option.OptKey, on ? "1" : "0");
                 }
             }
 
@@ -1144,6 +1157,17 @@ namespace BenDrowned
                 if (option.OffLabel != null) {
                     option.OffChoice.Enabled = !value;
                     option.OnChoice.Enabled = !value;
+                }
+            }
+            UpdateNeeds();
+        }
+
+        // An option that needs another (Chaos Mode needs the Expanded Horror) is greyed out while that one is off.
+        void UpdateNeeds()
+        {
+            foreach (var option in Options) {
+                if (option.Needs != null) {
+                    option.Box.Enabled = !busy && Find(option.Needs).Box.Checked;
                 }
             }
         }

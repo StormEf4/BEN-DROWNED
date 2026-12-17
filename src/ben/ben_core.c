@@ -282,7 +282,8 @@ static s32 Ben_GetTerminaDirector(s16 sceneId) {
     return BEN_EXPANDED ? BEN_ACTOR_TERMINA : -1;
 }
 
-#define BEN_VISITOR_EVERY (3 * 60) // a visitor comes at most once in this many minutes of the game's clock
+// a visitor comes at most once in this many minutes of the game's clock (Chaos Mode: one hour)
+#define BEN_VISITOR_EVERY BEN_CHAOS_SOONER(3 * 60)
 
 static s32 sBenVisitorLast[BEN_VISITOR_COUNT] = { -1, -1, -1, -1, -1, -1 };
 

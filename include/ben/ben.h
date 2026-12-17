@@ -29,9 +29,26 @@
 #define BEN_EXPANDED \
     1 // Expanded Horror: Termina's small scares and the visitors from other stories (0: Jadusable only)
 #endif
+#ifndef BEN_CHAOS
+#define BEN_CHAOS 0 // Chaos Mode: the Expanded Horror, scarier and far more often (nothing without BEN_EXPANDED)
+#endif
 #ifndef BEN_BOOT_SAVE
 #define BEN_BOOT_SAVE 1 // Session 0: a blank cartridge already has a file called BEN on it, left at Stone Tower
 #endif
+
+/* Chaos Mode (DECISIONS D19) is the Expanded Horror turned up, never a copy of it. Every Expanded Horror number that
+ * says how soon, how long, how close, how fast, how likely or how bad goes through one of these where it's defined,
+ * so whatever the Expanded Horror becomes, Chaos Mode is that, turned up. A new Expanded Horror number should be
+ * wrapped the same way. Without Chaos Mode (or without the Expanded Horror) each gives its number back unchanged. */
+#define BEN_CHAOS_ON (BEN_EXPANDED && BEN_CHAOS)
+#define BEN_CHAOS_SOONER(frames) (BEN_CHAOS_ON ? ((frames) / 3) : (frames))   // a wait: a third as long
+#define BEN_CHAOS_LONGER(frames) (BEN_CHAOS_ON ? ((frames)*3 / 2) : (frames)) // a scare: half as long again
+#define BEN_CHAOS_MORE(amount) BEN_CHAOS_LONGER(amount)                       // a count or a rate: half as much again
+#define BEN_CHAOS_CLOSER(dist) (BEN_CHAOS_ON ? ((dist)*0.7f) : (dist))        // where it stands
+#define BEN_CHAOS_FASTER(speed) (BEN_CHAOS_ON ? ((speed)*1.3f) : (speed))     // how fast it comes
+#define BEN_CHAOS_LIKELIER(chance) (BEN_CHAOS_ON ? ((chance)*2.0f) : (chance))
+// How far a change goes from `normal` (the music's tempo from 100, the colour from none): half as far again
+#define BEN_CHAOS_WORSE(normal, value) (BEN_CHAOS_ON ? ((normal) + (((value) - (normal)) * 3 / 2)) : (value))
 
 /* Custom text IDs. Vanilla never reaches 0x4Dxx (credits start at 0x4E20). */
 #define BEN_TEXT_TERRIBLE_FATE 0x4D00
