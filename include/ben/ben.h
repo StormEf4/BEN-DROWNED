@@ -7,6 +7,7 @@
  */
 
 #include "ultra64.h"
+#include "z64math.h"
 
 /* Feature switches. Each can be overridden per build with `./ben config OPT_<NAME> 0|1` (or the builder app), which
  * passes -DBEN_<NAME>=<value> to the compiler. */
@@ -54,10 +55,23 @@
  * z_actor.c only when BEN_CHAOS_ON. */
 struct Actor;
 struct PlayState;
+#define CHAOS_DRAWN (1 << 0)  // Ben_ChaosActorDraw: it's one of them, so its body goes through Ben_ChaosLimb
+#define CHAOS_TINTED (1 << 1) // and the rot went on, so the fog needs putting back
 void Ben_ChaosUpdate(struct PlayState* play);                           // once a frame, before the actors
 void Ben_ChaosActorUpdate(struct PlayState* play, struct Actor* actor); // after each actor's own update
-s32 Ben_ChaosActorDraw(struct PlayState* play, struct Actor* actor);    // before each draws: true if it tinted it
-void Ben_ChaosActorDrawEnd(struct PlayState* play);                     // after, if it did
+s32 Ben_ChaosActorDraw(struct PlayState* play, struct Actor* actor);    // before each draws: CHAOS_* flags
+// After it's drawn, if Ben_ChaosActorDraw gave any flags: its face, and the fog back
+void Ben_ChaosActorDrawEnd(struct PlayState* play, struct Actor* actor, s32 drawn);
+// Every skeleton joint the game draws (z_skelanime.c) in place of Matrix_TranslateRotateZYX
+void Ben_ChaosLimb(struct Actor* actor, s32 limbIndex, Vec3f* pos, Vec3s* rot);
+#define BEN_CHAOS_LIMB(actor, limbIndex, pos, rot)     \
+    do {                                               \
+        if (BEN_CHAOS_ON) {                            \
+            Ben_ChaosLimb(actor, limbIndex, pos, rot); \
+        } else {                                       \
+            Matrix_TranslateRotateZYX(pos, rot);       \
+        }                                              \
+    } while (0)
 
 /* Custom text IDs. Vanilla never reaches 0x4Dxx (credits start at 0x4E20). */
 #define BEN_TEXT_TERRIBLE_FATE 0x4D00

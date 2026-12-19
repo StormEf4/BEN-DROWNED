@@ -2803,7 +2803,7 @@ void Actor_UpdateAll(PlayState* play, ActorContext* actorCtx) {
 
 void Actor_Draw(PlayState* play, Actor* actor) {
     Lights* light;
-    s32 chaosTint = false; // BEN: Chaos Mode
+    s32 chaosDrawn = false; // BEN: Chaos Mode
 
     OPEN_DISPS(play->state.gfxCtx);
 
@@ -2831,7 +2831,7 @@ void Actor_Draw(PlayState* play, Actor* actor) {
     }
 
     if (BEN_CHAOS_ON) { // BEN: Chaos Mode: every NPC and enemy horrific (ben_chaos.c)
-        chaosTint = Ben_ChaosActorDraw(play, actor);
+        chaosDrawn = Ben_ChaosActorDraw(play, actor);
     }
     Matrix_Scale(actor->scale.x, actor->scale.y, actor->scale.z, MTXMODE_APPLY);
     Actor_SetObjectDependency(play, actor);
@@ -2865,8 +2865,8 @@ void Actor_Draw(PlayState* play, Actor* actor) {
 
     actor->draw(actor, play);
 
-    if (chaosTint) { // BEN: Chaos Mode
-        Ben_ChaosActorDrawEnd(play);
+    if (chaosDrawn) { // BEN: Chaos Mode
+        Ben_ChaosActorDrawEnd(play, actor, chaosDrawn);
     }
 
     if (actor->colorFilterTimer != 0) {
