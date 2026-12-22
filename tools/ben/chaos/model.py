@@ -550,6 +550,13 @@ class Model:
             self.painted[id(mesh)] = g
         return self.painted[id(mesh)]
 
+    def holds(self, fr, q):
+        """The limb whose flesh is at that place, for what is stuck there to move with."""
+        hit = fr.hit(q[0], q[1])
+        if hit and (len(q) < 3 or abs(hit[0] - q[2]) < 0.3):
+            return max(zip(hit[3], hit[2]), key=lambda x: x[0])[1].limb
+        return self.head if fr.limbs & self.skull else min(fr.limbs)
+
     def dot(self, p, c, limb):
         return Vert(limb, list(p), [0, 0], [0, 1, 0], [c[0], c[1], c[2], 255], True)
 
@@ -701,7 +708,7 @@ class Model:
         """An eye without its lids, sticking out by `out` of its radius. look: where it is turned, in degrees."""
         fr = fr or self.hd
         q = fr.surface(at)
-        limb = limb if limb is not None else (self.head if fr.limbs & self.skull else min(fr.limbs))
+        limb = limb if limb is not None else self.holds(fr, q)
         g = self.paint(limb)
         c = [q[0], q[1], q[2] + r * (out - 1)]
         f = spin(spin([0, 0, 1.0], [0, 1.0, 0], look[0]), [1.0, 0, 0], -look[1])
@@ -742,8 +749,7 @@ class Model:
     def horn(self, pts, radii, col=None, skin=None, limbs=None, fr=None, n=4, cols=None, flat=1.0):
         """A tube through points: a finger, a tongue, a neck, a horn. In a colour, or the skin of somewhere on it."""
         fr = fr or self.hd
-        base = self.head if fr.limbs & self.skull else min(fr.limbs)
-        limbs = limbs or [base] * len(pts)
+        limbs = limbs or [self.holds(fr, pts[0])] * len(pts)
         if col or cols:
             g, v0 = self.paint(limbs[0]), None
         else:
@@ -791,7 +797,7 @@ class Model:
     def thread(self, pts, wide=0.008, col=(18, 6, 6), fr=None, lift=0.012, limb=None):
         """A line laid on the skin: a stitch, a crack, a strand."""
         fr = fr or self.hd
-        limb = limb if limb is not None else (self.head if fr.limbs & self.skull else min(fr.limbs))
+        limb = limb if limb is not None else self.holds(fr, pts[0])
         ps = [add(fr.surface(p), [0, 0, lift]) for p in pts]
         g = self.paint(limb)
         for a, b in zip(ps, ps[1:]):
@@ -855,6 +861,26 @@ class Model:
                 if hand != 1.0 and len(c) > 2:
                     self.bone(c[-1], hand)
 
+    def flesh(self, i):
+        """The triangles of a limb that hold together with what is at its joint: a hand without its spear."""
+        tris = [t for m in self.meshes() for g in m.groups if not g.paint
+                for t in g.tris if all(v.limb == i for v in t)]
+        left, best = [(t, {key(v.p) for v in t}) for t in tris], None
+        while left:
+            part, ks = [left[0][0]], set(left[0][1])
+            left, grew = left[1:], True
+            while grew:
+                more = [x for x in left if x[1] & ks]
+                grew = bool(more)
+                left = [x for x in left if not x[1] & ks]
+                for t, k in more:
+                    part.append(t)
+                    ks |= k
+            near = min(length(sub(v.p, self.o.limbs[i].j)) for t in part for v in t)
+            if len(part) >= 4 and (best is None or near < best[0]):
+                best = (near, part)
+        return best[1] if best else tris
+
     def thin(self, limbs, k):
         """Wasted to k of their thickness, about their own bones."""
         goal = {}
@@ -888,7 +914,8 @@ class Model:
                 continue
             i = self.hands[a]
             j = self.o.limbs[i].j
-            vs = [v.p for v in self.o.verts({i})]
+            tris = self.flesh(i)
+            vs = [v.p for t in tris for v in t]
             if not vs:
                 continue
             c = mul([sum(p[k] for p in vs) for k in range(3)], 1 / len(vs))
@@ -903,11 +930,13 @@ class Model:
             root = add(j, mul(ax, 0.72 * far))
             skin = None
             if not col:
+                mine = {id(t) for t in tris}
                 g = max((g for m in self.meshes({i}) for g in m.groups if not g.paint and not g.xlu),
-                        key=lambda g: len(g.tris), default=None)
+                        key=lambda g: sum(id(t) in mine for t in g.tris), default=None)
                 if g is None or not g.tris:
                     continue
-                t = max(g.tris, key=lambda t: sum(dot(sub(v.p, j), ax) for v in t))
+                t = max([t for t in g.tris if id(t) in mine] or g.tris,
+                        key=lambda t: sum(dot(sub(v.p, j), ax) for v in t))
                 v = t[0].copy()
                 v.uv = [sum(x.uv[k] for x in t) / 3 for k in (0, 1)]
                 skin = (g, v)
@@ -915,6 +944,8 @@ class Model:
                 s = (2 * k / (n - 1) - 1) if n > 1 else 0
                 ln = long * hd.h * self.rnd.uniform(0.8, 1.15)
                 b = add(root, mul(side, s * w))
+                b = min((p for t in tris for p in dots(t)), key=lambda p: length(sub(p, b)))
+                b = lerp(b, c, 0.12)  # its root just under the skin
                 d = unit(add(ax, mul(side, s * spread * 0.4)))
                 m = add(b, add(mul(d, ln * 0.55), mul(palm, -hook * 0.3 * ln)))
                 e = add(b, add(mul(d, ln), mul(palm, hook * ln)))
@@ -965,24 +996,36 @@ class Model:
             self.hd.h *= k[0]
             self.eyes, self.mouth = [[x / k[0] for x in self.hd.to(self.hd.out(e))] for e in self.eyes], self.mouth
 
-    def copy(self, limbs, to, bind=None, keep=None):
-        """Those limbs' meshes again, each point and normal through to(p, is_normal). bind: the limb they hang from."""
+    def copy(self, limbs, to, bind, keep=None):
+        """Those limbs' meshes again, each point and normal through to(p, is_normal), all held by the limb `bind`: what
+        is copied has no joints of its own to turn on, so it moves as one piece with that."""
         limbs = set(limbs)
+        home = next((m for m in self.meshes({bind}) if m.main), None)
         for m in list(self.meshes(limbs)):
-            for g in m.groups:
+            if not m.main and not m.flex and m.limb != bind:
+                continue
+            sofar = []
+            for g in list(m.groups):
+                sofar += g.cmds
                 new = []
                 for t in g.tris:
-                    if keep and not keep(mul(add(add(t[0].p, t[1].p), t[2].p), 1 / 3)):
+                    if any(v.limb not in limbs for v in t) or keep and not keep(
+                            mul(add(add(t[0].p, t[1].p), t[2].p), 1 / 3)):
                         continue
                     u = [v.copy() for v in t]
                     for v in u:
-                        v.p, v.n, v.keep = to(v.p, False), to(v.n, True), True
-                        if bind is not None and self.o.flex[self.skel]:
-                            v.limb = bind
+                        v.p, v.n, v.keep, v.limb = to(v.p, False), to(v.n, True), True, bind
                     new.append(u)
-                g.tris += new
+                if not new:
+                    continue
+                if m.flex or m.limb == bind:
+                    g.tris += new
+                elif home:  # another limb's display list: drawn with that one's, and its materials
+                    h = Group(list(sofar), (g.tex, g.size, g.wrap, g.lit, g.xlu))
+                    h.tris, h.paint = new, g.paint
+                    home.groups.append(h)
 
-    def second_head(self, at, k=0.6, yaw=0, pitch=0, roll=0, bind=None, front=None, stalk=None):
+    def second_head(self, at, k=0.6, yaw=0, pitch=0, roll=0, front=None, stalk=None):
         """Its head again, somewhere else (in head units from the first), smaller or not. front: only what is before
         that depth, a face without a head. stalk: the thickness of a neck between the two."""
         hd = self.hd
@@ -995,10 +1038,10 @@ class Model:
         if stalk:
             self.horn([[at[0], at[1] - 0.05, at[2]], [at[0] * 0.6, at[1] - 0.35, at[2] * 0.6 - 0.1],
                        [0, -0.55, -0.2]], [stalk * 0.8, stalk, stalk * 1.1], n=5)
-        self.copy(self.skull, to, bind, (lambda p: hd.to(p)[2] > front) if front is not None else None)
+        self.copy(self.skull, to, self.head, (lambda p: hd.to(p)[2] > front) if front is not None else None)
 
     def extra_arms(self, d=(0, -0.3, 0), which=(0, 1), k=1.0, roll=0):
-        """Its arms again, d (chest units) from the first."""
+        """Its arms again, d (chest units) from the first: dead, held by the chest. Call it after long_arms."""
         bd = self.bd
         for a in which:
             if a >= len(self.arms):
@@ -1010,8 +1053,7 @@ class Model:
                 v = p if nrm else mul(sub(p, j), k)
                 v = spin(v, bd.f, roll * s)
                 return v if nrm else add(add(j, v), bd.dir(mul([d[0] * s, d[1], d[2]], bd.h)))
-            # each stays on its own limb, so it copies the arm it was taken from
-            self.copy(self.arms[a], to)
+            self.copy(self.arms[a], to, self.torso)
 
     def ribs(self, at=(0, 0.05), rx=0.24, ry=0.3, n=4, r=0.018, col=BONE, depth=0.2, fr=None):
         """The chest open, and what holds it."""
@@ -1042,7 +1084,7 @@ class Model:
                 continue
             p = [0, h, hit[0]]
             ln = long * (0.6 + 0.8 * math.sin(math.pi * (i + 0.7) / (n + 0.4)))
-            self.horn([add(p, [0, 0, -0.03]), add(p, [0, lean * ln, ln])], [r, 0], col, fr=v, n=3,
+            self.horn([add(p, [0, 0, -0.1]), add(p, [0, lean * ln, ln])], [r, 0], col, fr=v, n=3,
                       limbs=[min(fr.limbs) if not fr.limbs & self.skull else self.head] * 2)
 
     def finish(self):
@@ -1060,6 +1102,12 @@ def mix(a, b, k):
     v.p, v.n, v.uv = lerp(a.p, b.p, k), unit(lerp(a.n, b.n, k), a.n), [a.uv[i] + (b.uv[i] - a.uv[i]) * k for i in (0, 1)]
     v.c = [a.c[i] + (b.c[i] - a.c[i]) * k for i in range(4)]
     return v
+
+
+def dots(t):
+    """Points all over a triangle."""
+    return [add(add(mul(t[0].p, i / 5), mul(t[1].p, j / 5)), mul(t[2].p, (5 - i - j) / 5))
+            for i in range(6) for j in range(6 - i)]
 
 
 def fan(poly):

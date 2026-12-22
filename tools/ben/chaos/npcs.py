@@ -239,11 +239,14 @@ def beach_fisherman(m):  # the tide has been in and out of him
 
 @npc("bjt", 426, None, 0.1, -0.2, torso=1)
 def toilet_hand(m):  # it can see you in there
-    m.eyeball((0.0, 0.25), 0.22, (0, -10), (120, 100, 20), pupil=0.35, out=0.6, seg=9)
-    for i in range(4):
-        x = (i - 1.5) * 0.24
-        z = m.hd.surface((x, -0.15))[2]
-        m.horn([[x, -0.1, z - 0.1], [x * 1.1, -0.5, z + 0.25], [x * 1.3, -1.4, z + 0.1]], [0.09, 0.07, 0], n=4)
+    m.hd.limbs = {m.limb(4)}
+    m.eyeball((0.6, 0.2), 0.24, (0, 10), (120, 100, 20), pupil=0.35, out=0.7, seg=9)
+    for x, n in ((-0.24, 5), (0.0, 6), (0.36, 4), (0.63, 4), (0.9, 4)):  # its nails, each on its own finger
+        tip = min((m.hd.to(v.p) for v in m.o.verts({m.limb(n)}) if n != 4 or abs(m.hd.to(v.p)[0] - x) < 0.2),
+                  key=lambda q: q[1])
+        m.horn([[tip[0], tip[1] + 0.12, tip[2] + 0.06], [tip[0], tip[1] - 0.25, tip[2] + 0.16],
+                [tip[0], tip[1] - 0.9, tip[2]]],
+               [0.08, 0.06, 0], n=4, limbs=[m.limb(n)] * 3)
 
 
 @npc("fu", 1455, (0, 0.221), 0.089, -0.226)
@@ -257,7 +260,8 @@ def guru_guru(m):  # round and round and round
 @npc("mu", 1442, (0, -0.03), 0.12, -0.25, face=0, head=9)
 def honey_and_darling(m):  # they will never be parted now
     for x, y in ((-0.1, 0.05), (0.1, 0.05), (0, -0.05), (-0.07, -0.18), (0.07, -0.18), (0, -0.28), (0.0, 0.14)):
-        m.horn([[x, y, 0.1], [x * 0.9 + 0.02, y - 0.03, 0.45], [x, y - 0.02, 0.85]], [0.045, 0.02, 0.045], n=4)
+        m.horn([[x, y, 0.1], [x * 0.9 + 0.02, y - 0.03, 0.45], [x, y - 0.02, 0.85]], [0.045, 0.02, 0.045], n=4,
+               limbs=[m.head, m.head, m.limb(20)])
 
 
 @npc("dt", 1188, (0, -0.393), 0.161, -0.321)
@@ -375,9 +379,9 @@ def bearded_man(m):  # what his beard was for
 
 @npc("sth", 1500, None, 0.13, -0.27, head=8, torso=8, arms=[(9, 10, 11), (12, 13, 14)])
 def healed_man(m):  # the legs that fell off him are growing back
+    m.long_arms(1.3)
     m.extra_arms((0.0, -0.3, 0.0), roll=-25)
     m.extra_arms((0.0, -0.6, 0.05), roll=-50)
-    m.long_arms(1.3)
     m.fingers(4, 0.4)
 
 
@@ -516,7 +520,7 @@ def palace_guard(m):  # the snout has peeled back
     for a in range(0, 360, 60):
         x, y = math.cos(math.radians(a)), math.sin(math.radians(a))
         m.horn([[x * 0.1, y * 0.1 - 0.05, c[2] - 0.1], [x * 0.24, y * 0.24 - 0.05, c[2] + 0.12],
-                [x * 0.46, y * 0.46 - 0.05, c[2] + 0.02]], [0.06, 0.05, 0], n=3)
+                [x * 0.46, y * 0.46 - 0.05, c[2] + 0.02]], [0.06, 0.05, 0], n=3, limbs=[m.limb(7)] * 3)
 
 
 @npc("dnj", 2700, (0, -0.55), 0.13, -0.25, head=27, torso=2, arms=[(10, 11, 12), (22, 23, 24)])
@@ -704,11 +708,13 @@ def goron_elder(m):  # under his brows, more than two
     m.fingers(3, 0.4)
 
 
-@npc("dai", 1731, (0, -0.08), 0.41, -0.25, head=11, torso=9, arms=[(13, 14, 15), (16, 17, 18)])
+@npc("dai", 1731, None, 0.33, -0.33, head=11, torso=9, arms=[(13, 14, 15), (16, 17, 18)])
 def biggoron(m):  # his belly is awake
-    for x in (-0.2, 0.2):
-        m.eyeball((x, 0.22), 0.11, (x * 60, -15), (180, 90, 10), pupil=0.3, out=0.6, fr=m.bd)
-    p = m.pit((0, -0.1), 0.33, 0.13, bend=0.08, depth=0.25, fr=m.bd)
+    m.stare("blank")
+    m.bd.limbs.add(m.limb(12))
+    for x in (-0.19, 0.19):
+        m.eyeball((x, 0.04), 0.1, (x * 60, -15), (180, 90, 10), pupil=0.3, out=0.6, fr=m.bd)
+    p = m.pit((0, -0.2), 0.28, 0.1, bend=0.06, depth=0.1, fr=m.bd)
     m.grin(p, 9)
     m.long_arms(1.2)
 
@@ -827,7 +833,7 @@ def professor(m):  # he drank from the wrong tank
 @npc("ot", 1036, (0, -0.037), 0.2, -0.275)
 def seahorse(m):  # the pinnacle rock eels got there first
     for e, k in zip(m.eyes, (-1, 1)):
-        m.eyeball((k * 0.16, e[1], 1.25), 0.14, (k * 60, 0), (20, 60, 30), pupil=0.6, out=0.8)
+        m.eyeball((k * 0.16, e[1], 1.25), 0.14, (k * 60, 0), (20, 60, 30), pupil=0.6, out=0.8, limb=m.limb(4))
     m.ribs((0, 0.0), 0.25, 0.4, 5, 0.03)
     m.spines(5, 0.4, 0.05)
 
@@ -926,7 +932,14 @@ def kafei(m):  # cursed a second time, and it did not stop at a child
     m.jaw(1.5)
     p = m.pit((0, -0.52), 0.09, 0.2, depth=0.2)
     m.fangs(p, 10, 0.04)
-    m.long_arms(1.25)
+    # the Keaton mask covers all of that, so the rest shows round it
+    m.long_arms(1.6)
+    m.fingers(4, 1.0, 0.05, col=(214, 196, 150))
+    back = m.hd.view(180)
+    p = m.pit((0, 0.02), 0.32, 0.17, bend=0.1, depth=0.2, fr=back)
+    m.fangs(p, 16, 0.1, 0.03)
+    for x in (-0.24, 0.24):
+        m.eyeball((x, 0.36), 0.12, (x * 60, 0), (200, 40, 30), pupil=0.2, out=0.6, fr=back)
 
 
 @npc("zl1", 924, (0, -0.03), 0.23, -0.27)
@@ -965,6 +978,7 @@ objects("in", swaps=[{(0, n): "object_in_DL_" + d for n, d in zip(range(2, 17), 
     "0149A8", "014AE0", "014C30", "0145D8", "014710", "014860", "014420", "012A78", "013DE0", "013F10", "014040", "0137A0",
     "0138D0", "013A00", "012DF8"))}])
 objects("test3", anims=[[[0, 0, 0], [0x8000, -0x4000, 0]] + [[0, 0, 0]] * 22])
-objects("dai", attach={"object_dai_DL_008710": (0, 11), "object_dai_DL_0087B8": (0, 11), "object_dai_DL_0089D8": (0, 12),
-                       "object_dai_DL_008B00": (0, 9)})
+objects("dai", anims=("object_dai_Anim_0079E4",),
+        attach={"object_dai_DL_008710": (0, 11), "object_dai_DL_0087B8": (0, 11), "object_dai_DL_0089D8": (0, 12),
+                "object_dai_DL_008B00": (0, 9)})
 objects("dnt", attach={"gBusinessScrubEyesWideDL": (0, 26), "gBusinessScrubEyesSquintDL": (0, 26)})
