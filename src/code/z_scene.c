@@ -54,6 +54,13 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
         spaceSize = 1380 * 1024;
     }
 
+#if BEN_CHAOS_ON
+    // BEN: Chaos Mode's resculpted people (tools/ben/chaos) are bigger. The fullest rooms had next to nothing to spare
+    // (Romani Ranch with Epona: 304 bytes) and now need up to 37 KB more; the actors' heap, which this comes out of,
+    // has hundreds of KB left
+    spaceSize += 48 * 1024;
+#endif
+
     objectCtx->numEntries = 0;
     objectCtx->numPersistentEntries = 0;
     objectCtx->mainKeepSlot = 0;

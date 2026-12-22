@@ -3,18 +3,16 @@
  *
  * In Chaos Mode every NPC and every enemy in Termina is wrong, all the time, wherever you go. Hooked into the game's
  * own actor update and draw (z_actor.c), so it reaches every one of them without touching any of their code:
- *  - How they look: rotted through, in one of four colours (blood, char, drowned, corpse), pulsing slowly; too tall
- *    and too thin; crooked, leaning and swaying; every so often a spasm wrenches them about for a few frames; and
- *    (Screen flashes on) once in a long while they're hanging upside down for a frame.
- *  - Their bodies (Ben_ChaosLimb, hooked into every skeleton the game draws, z_skelanime.c): everything above the
- *    waist far too long (necks, arms, shoulders), and the head wrong, one of four ways for each of them: cocked, the
- *    neck snapped so it lies on the shoulder, swollen half as big again, or (people only) turned right round, the
- *    body's back to you and the face looking at you over it. In a spasm every joint jerks on its own.
- *  - Their faces: over each one's own, a long face like old porcelain with nothing behind the eyes, one of two
- *    (ben_chaos_faces.inc.c, tools/ben/gen_ben_chaos_faces.py): a pin of light in each socket and a black grin far
- *    too wide, or empty sockets running black and the mouth hanging open. It always turns to you, whichever way the
- *    rest of it faces. Unlit and unfogged, so it's there in the dark. The head is whichever joint is nearest to where
- *    it looks from (its focus), found as it's drawn and used from the next frame on.
+ *  - What they are: every NPC's own model is resculpted, each kind its own way (tools/ben/chaos/npcs.py says how; it's
+ *    done to the ROM's own meshes as the hack is built, and only with Chaos Mode on). None of that is here.
+ *  - How they hold themselves: too tall and too thin; crooked, leaning and swaying, the head cocked, everyone by their
+ *    own amount; every so often a spasm wrenches them about for a few frames, each joint on its own; and (Screen
+ *    flashes on) once in a long while they're hanging upside down for a frame. A film of rot over them, in one of
+ *    four colours (blood, char, drowned, corpse), pulsing slowly.
+ *  - The monsters' bodies (Ben_ChaosLimb, hooked into every skeleton the game draws, z_skelanime.c): everything above
+ *    the waist far too long, and the neck snapped so the head lies on the shoulder, or cocked, or swollen half as big
+ *    again. The head is whichever joint is nearest to where it looks from (its focus), found as it's drawn and used
+ *    from the next frame on.
  *  - The people: they all turn to watch you. While you can't see them they come closer, a step at a time, and you
  *    hear the step. Get one right behind you and it grabs you: a scream, a red flash, half a heart (never the last),
  *    and when you turn round it's back where it belongs.
@@ -42,26 +40,27 @@
 #define CHAOS_LUNGE_NEAR 220.0f
 #define CHAOS_LUNGE_FAR 600.0f
 #define CHAOS_LUNGE 110.0f
-#define CHAOS_STARE_CHANCE 0.006f // a monster in plain view: this likely it stops dead and watches you (~8 s)
-#define CHAOS_STARE 8             // for this long
-#define CHAOS_STARE_RANGE 12      // plus up to this much more
-#define CHAOS_GRAB_DIST 75.0f     // a person this close behind you
-#define CHAOS_GRAB_HIGH 50.0f     // and about level with you
-#define CHAOS_GRAB_CHANCE 0.02f   // grabs you, this likely each frame
-#define CHAOS_GRAB_WAIT 400       // and then nobody can for this long (20 s)
-#define CHAOS_GRAB_DAMAGE 0x08    // half a heart
-#define CHAOS_FLASH 3             // the red flash lasts this long (Screen flashes on)
-#define CHAOS_STEP_HIGHEST 60.0f  // a step can go this far up or down, no more
-#define CHAOS_TINT_FAR 1400       // the rot: lower is stronger (the game's hit flash goes 1700-4500)
-#define CHAOS_TINT_PULSE 300      // and it pulses this much either way
-#define CHAOS_STRETCH_Y 1.25f     // too tall
-#define CHAOS_STRETCH_XZ 0.85f    // and too thin
-#define CHAOS_LEAN 0x400          // leaning up to this far
-#define CHAOS_SWAY 0x200          // swaying this much more
-#define CHAOS_SPASM_EVERY 70      // a spasm at least this often
-#define CHAOS_SPASM_RANGE 120     // plus up to this much (each one its own)
-#define CHAOS_SPASM 6             // lasting this long
-#define CHAOS_SPASM_ROLL 0x2400   // wrenched this far
+#define CHAOS_STARE_CHANCE 0.006f  // a monster in plain view: this likely it stops dead and watches you (~8 s)
+#define CHAOS_STARE 8              // for this long
+#define CHAOS_STARE_RANGE 12       // plus up to this much more
+#define CHAOS_GRAB_DIST 75.0f      // a person this close behind you
+#define CHAOS_GRAB_HIGH 50.0f      // and about level with you
+#define CHAOS_GRAB_CHANCE 0.02f    // grabs you, this likely each frame
+#define CHAOS_GRAB_WAIT 400        // and then nobody can for this long (20 s)
+#define CHAOS_GRAB_DAMAGE 0x08     // half a heart
+#define CHAOS_FLASH 3              // the red flash lasts this long (Screen flashes on)
+#define CHAOS_STEP_HIGHEST 60.0f   // a step can go this far up or down, no more
+#define CHAOS_TINT_FAR 1400        // the rot: lower is stronger (the game's hit flash goes 1700-4500)
+#define CHAOS_TINT_FAR_PEOPLE 2800 // less on the people, not to hide what's been done to them
+#define CHAOS_TINT_PULSE 300       // and it pulses this much either way
+#define CHAOS_STRETCH_Y 1.15f      // too tall
+#define CHAOS_STRETCH_XZ 0.9f      // and too thin
+#define CHAOS_LEAN 0x400           // leaning up to this far
+#define CHAOS_SWAY 0x200           // swaying this much more
+#define CHAOS_SPASM_EVERY 70       // a spasm at least this often
+#define CHAOS_SPASM_RANGE 120      // plus up to this much (each one its own)
+#define CHAOS_SPASM 6              // lasting this long
+#define CHAOS_SPASM_ROLL 0x2400    // wrenched this far
 #define CHAOS_SPASM_PITCH 0x1800
 #define CHAOS_HANG_EVERY 467 // upside down for a moment, once in this long (Screen flashes on)
 #define CHAOS_HANG 2
@@ -69,27 +68,21 @@
 #define CHAOS_LONG_FROM 0.5f
 #define CHAOS_LIMB_SPASM 0x1800 // in a spasm each joint jerks up to half this far, on its own
 #define CHAOS_HEAD_ABOVE 0.1f   // the head: the joint nearest its focus, no more than this (of its height) above it
-#define CHAOS_HEAD_COCK -0x1A00 // cocked
+#define CHAOS_HEAD_COCK 0x1400  // cocked up to this far, either way
 #define CHAOS_HEAD_SNAP 0x3800  // the neck snapped
 #define CHAOS_HEAD_SWELL 1.6f   // swollen
-#define CHAOS_FACE_SIZE 0.26f   // a face is this wide (of its height)
-#define CHAOS_FACE_UP -0.02f    // its chin this far up from the neck
-#define CHAOS_FACE_OUT 0.15f    // and this far out from it, towards you
 #define CHAOS_HEADS 32          // whose head is which, remembered for this many of them
 
 typedef enum BenChaosHead {
-    /* 0 */ CHAOS_HEAD_COCKED,
+    /* 0 */ CHAOS_HEAD_COCKED, // all people
     /* 1 */ CHAOS_HEAD_SNAPPED,
-    /* 2 */ CHAOS_HEAD_TURNED, // people only
-    /* 3 */ CHAOS_HEAD_SWOLLEN
+    /* 2 */ CHAOS_HEAD_SWOLLEN
 } BenChaosHead;
 
 typedef struct BenChaosHeadEntry {
     /* 0x0 */ Actor* actor;
     /* 0x4 */ s16 limb;
 } BenChaosHeadEntry;
-
-#include "ben_chaos_faces.inc.c"
 
 static s16 sChaosGrabWait = 0;
 static s16 sChaosFlash = 0;
@@ -104,8 +97,6 @@ static s32 sChaosSpasm;       // in a spasm this frame
 static s32 sChaosHeadLimb;    // its head, as found last frame (-1: not yet)
 static s32 sChaosNearest;     // this frame's: the joint nearest its focus
 static f32 sChaosNearestDist; // (squared)
-static s32 sChaosFaceShown;   // its head was drawn, here:
-static Vec3f sChaosFaceAt;
 
 // What they've rotted to: blood, char, drowned, corpse
 static Color_RGB8 sChaosRot[] = {
@@ -123,12 +114,10 @@ static u32 Ben_ChaosHash(Actor* actor) {
 }
 
 static s32 Ben_ChaosHeadKind(Actor* actor) {
-    u32 hash = Ben_ChaosHash(actor);
-
     if (actor->category == ACTORCAT_NPC) {
-        return (hash >> 24) & 3;
+        return CHAOS_HEAD_COCKED;
     }
-    return ((hash >> 24) % 3 == 2) ? CHAOS_HEAD_SWOLLEN : (s32)((hash >> 24) % 3); // a monster's never turns round
+    return (Ben_ChaosHash(actor) >> 24) % 3;
 }
 
 static s32 Ben_ChaosSpasming(Actor* actor, s32 frame) {
@@ -267,9 +256,8 @@ void Ben_ChaosActorUpdate(PlayState* play, Actor* actor) {
     walks = (actor->gravity < 0.0f) && (actor->bgCheckFlags & BGCHECKFLAG_GROUND); // nothing rooted, nothing flying
 
     if (actor->category == ACTORCAT_NPC) {
-        if (actor->xzDistToPlayer < CHAOS_WATCH_DIST) { // (or, head turned round, their backs, and the face)
-            actor->shape.rot.y =
-                actor->yawTowardsPlayer + ((Ben_ChaosHeadKind(actor) == CHAOS_HEAD_TURNED) ? 0x8000 : 0);
+        if (actor->xzDistToPlayer < CHAOS_WATCH_DIST) {
+            actor->shape.rot.y = actor->yawTowardsPlayer;
         }
         if (seen) {
             return;
@@ -333,7 +321,6 @@ s32 Ben_ChaosActorDraw(PlayState* play, Actor* actor) {
     }
     sChaosNearest = -1;
     sChaosNearestDist = SQ(sChaosHeight);
-    sChaosFaceShown = false;
 
     // Crooked: leaning, and swaying
     Matrix_RotateZS(
@@ -359,7 +346,8 @@ s32 Ben_ChaosActorDraw(PlayState* play, Actor* actor) {
         return CHAOS_DRAWN;
     }
     rot = &sChaosRot[(hash >> 20) % ARRAY_COUNT(sChaosRot)];
-    far = CHAOS_TINT_FAR + (s16)(Math_SinS((frame * 0x400) + (hash >> 4)) * CHAOS_TINT_PULSE);
+    far = ((actor->category == ACTORCAT_NPC) ? CHAOS_TINT_FAR_PEOPLE : CHAOS_TINT_FAR) +
+          (s16)(Math_SinS((frame * 0x400) + (hash >> 4)) * CHAOS_TINT_PULSE);
 
     OPEN_DISPS(play->state.gfxCtx);
 
@@ -381,15 +369,12 @@ s32 Ben_ChaosActorDraw(PlayState* play, Actor* actor) {
 static void Ben_ChaosTwist(Actor* actor) {
     switch (Ben_ChaosHeadKind(actor)) {
         case CHAOS_HEAD_COCKED:
-            Matrix_RotateZS(CHAOS_HEAD_COCK, MTXMODE_APPLY);
+            Matrix_RotateZS((s16)(((Ben_ChaosHash(actor) >> 18) % (2 * CHAOS_HEAD_COCK)) - CHAOS_HEAD_COCK),
+                            MTXMODE_APPLY);
             break;
 
         case CHAOS_HEAD_SNAPPED:
             Matrix_RotateZS(CHAOS_HEAD_SNAP, MTXMODE_APPLY);
-            break;
-
-        case CHAOS_HEAD_TURNED:
-            Matrix_RotateYS(0x8000, MTXMODE_APPLY);
             break;
 
         default:
@@ -409,8 +394,9 @@ void Ben_ChaosLimb(Actor* actor, s32 limbIndex, Vec3f* pos, Vec3s* rot) {
         return;
     }
     cur = Matrix_GetCurrent();
-    // Every bone that starts above the waist, far too long
-    if ((limbIndex > 1) && (((cur->yw - actor->world.pos.y) / sChaosHeight) > CHAOS_LONG_FROM)) {
+    // A monster's: every bone that starts above the waist, far too long (the people's models are already wrong)
+    if ((actor->category != ACTORCAT_NPC) && (limbIndex > 1) &&
+        (((cur->yw - actor->world.pos.y) / sChaosHeight) > CHAOS_LONG_FROM)) {
         pos->x *= CHAOS_LONG;
         pos->y *= CHAOS_LONG;
         pos->z *= CHAOS_LONG;
@@ -449,43 +435,10 @@ void Ben_ChaosLimb(Actor* actor, s32 limbIndex, Vec3f* pos, Vec3s* rot) {
     Matrix_RotateYS(-actor->shape.rot.y, MTXMODE_APPLY);
     Matrix_Translate(-at.x, -at.y, -at.z, MTXMODE_APPLY);
     Matrix_Mult(&limb, MTXMODE_APPLY);
-    sChaosFaceShown = true;
-    sChaosFaceAt = at;
 }
 
 /**
- * Its face, over its own head, and always turned to you: whichever way the rest of it faces, the face finds you.
- * Cocked or snapped heads tilt it too; a swollen head swells it.
- */
-static void Ben_ChaosDrawFace(PlayState* play, Actor* actor) {
-    s32 kind = Ben_ChaosHeadKind(actor);
-    f32 swell = (kind == CHAOS_HEAD_SWOLLEN) ? CHAOS_HEAD_SWELL : 1.0f;
-    f32 size = (CHAOS_FACE_SIZE * sChaosHeight / CHAOS_FACE_WIDTH) * swell;
-
-    OPEN_DISPS(play->state.gfxCtx);
-
-    Matrix_Push();
-    Matrix_Translate(sChaosFaceAt.x, sChaosFaceAt.y, sChaosFaceAt.z, MTXMODE_NEW);
-    Matrix_RotateYS(Math_Vec3f_Yaw(&sChaosFaceAt, &play->view.eye), MTXMODE_APPLY);
-    if (kind == CHAOS_HEAD_COCKED) {
-        Matrix_RotateZS(CHAOS_HEAD_COCK, MTXMODE_APPLY);
-    } else if (kind == CHAOS_HEAD_SNAPPED) {
-        Matrix_RotateZS(CHAOS_HEAD_SNAP, MTXMODE_APPLY);
-    }
-    Matrix_Translate(0.0f, CHAOS_FACE_UP * sChaosHeight * swell, CHAOS_FACE_OUT * sChaosHeight * swell, MTXMODE_APPLY);
-    Matrix_Scale(size, size, size, MTXMODE_APPLY);
-    MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, play->state.gfxCtx);
-    gSPDisplayList(POLY_OPA_DISP++, sChaosFaceSetupDL);
-    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, 255);
-    gSPDisplayList(POLY_OPA_DISP++, sChaosFacePlateDL);
-    gSPDisplayList(POLY_OPA_DISP++, ((Ben_ChaosHash(actor) >> 26) & 1) ? sChaosFaceGapeDL : sChaosFaceGrinDL);
-    Matrix_Pop();
-
-    CLOSE_DISPS(play->state.gfxCtx);
-}
-
-/**
- * After it's drawn: the light put back, its face on, and its head remembered for next time.
+ * After it's drawn: the light put back, and its head remembered for next time.
  */
 void Ben_ChaosActorDrawEnd(PlayState* play, Actor* actor, s32 drawn) {
     s32 i;
@@ -499,9 +452,6 @@ void Ben_ChaosActorDrawEnd(PlayState* play, Actor* actor, s32 drawn) {
         POLY_XLU_DISP = Play_SetFog(play, POLY_XLU_DISP);
 
         CLOSE_DISPS(play->state.gfxCtx);
-    }
-    if (sChaosFaceShown) {
-        Ben_ChaosDrawFace(play, actor);
     }
     if (sChaosNearest >= 0) {
         for (i = 0; i < CHAOS_HEADS; i++) {
