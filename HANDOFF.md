@@ -70,12 +70,14 @@ wording, Q7 Romani Ranch, Q8 outside musician/modeler).
   Expanded Horror number goes through a `BEN_CHAOS_*` macro (`include/ben/ben.h`) where it's defined, so new
   Expanded Horror numbers must be wrapped the same way for Chaos Mode to follow them. It never touches the canon story.
   Chaos Mode also makes every NPC and enemy horrific and stalking (`src/ben/ben_chaos.c`, D20), hooked into `z_actor.c`
-  and, for their bodies, every skeleton joint in `z_skelanime.c` (`BEN_CHAOS_LIMB`). The NPCs' own
+  and, for their bodies, every skeleton joint in `z_skelanime.c` (`BEN_CHAOS_LIMB`). Every NPC has a behaviour of their
+  own (`src/ben/ben_chaos_people.inc`, D21): a function that sets a pose, put on as they're drawn. Never turn or move an
+  actor for effect: patrols see Link by the way they face. The NPCs' own
   models are resculpted at build time from what's extracted from the ROM (never commit the output): each has its own
   recipe in `tools/ben/chaos/npcs.py`, using the sculpting tools in `model.py`; `sculpt.py` writes the object, and the
-  Makefile runs it only with Chaos Mode on. They're bigger, so `z_scene.c` gives objects 48 KB more; if NPCs grow,
-  check the fullest rooms still fit (Termina Field, Romani Ranch and Great Bay Coast **with Epona**, the inn, which is
-  the fullest with about 5 KB spare, Ikana). Every added piece must follow one joint, the one whose skin it grows out
+  Makefile runs it only with Chaos Mode on. They're bigger, so `z_scene.c` gives objects 124 KB more; if NPCs grow,
+  check the fullest rooms still fit (Termina Field with Epona is the fullest, with about 11 KB spare, then the inn,
+  Romani Ranch with Epona, Clock Tower, Ikana). Every added piece must follow one joint, the one whose skin it grows out
   of, or it floats off when the NPC animates: `holds()` picks it, `limb=` overrides it. Pose a new piece through all of
   the object's animations, not just the idle one, before trusting it.
 - `BEN_FLASHES` (builder "Screen flashes") gates face flashes and fake glitches; keep new flashing effects behind it.

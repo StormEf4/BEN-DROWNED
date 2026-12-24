@@ -566,6 +566,7 @@ class Model:
         fr = fr or self.hd
         ry = ry or rx
         at = fr.surface(at)
+        limb = self.holds(fr, at[:2])
         if bend:
             self.refine(at, 1.1 * rx, 0.5 * rx, fr, 2)
         hole = Pit(fr, at, rx, ry, turn, bend, [])
@@ -635,16 +636,18 @@ class Model:
         pts = [a.p for a, _ in edges] + [b.p for _, b in edges]
         c = mul([sum(p[i] for p in pts) for i in range(3)], 1 / len(pts))
         back = mul(fr.f, -depth * fr.h)
-        g = self.paint(edges[0][0].limb)
+        if all(limb != v.limb for e in edges for v in e):
+            limb = edges[0][0].limb
+        g = self.paint(limb)
         mid = lerp(rim, deep, 0.7)
         for a, b in edges:
             la, lb = a.limb, b.limb
             a1, b1 = (add(lerp(c, add(p.p, mul(fr.f, dot(sub(c, p.p), fr.f))), taper), mul(back, 0.6)) for p in (a, b))
             ra, rb = self.dot(a.p, rim, la), self.dot(b.p, rim, lb)
             ia, ib = self.dot(a1, mid, la), self.dot(b1, mid, lb)
-            g.tris += [[ra, rb, ib], [ra, ib, ia], [ia, ib, self.dot(add(c, back), deep, edges[0][0].limb)]]
+            g.tris += [[ra, rb, ib], [ra, ib, ia], [ia, ib, self.dot(add(c, back), deep, limb)]]
         hole = Pit(fr, at, rx, ry, turn, bend, pts)
-        hole.limb, hole.depth = edges[0][0].limb, depth
+        hole.limb, hole.depth = limb, depth
         self.pits.append(hole)
         return hole
 
@@ -798,7 +801,11 @@ class Model:
         """A line laid on the skin: a stitch, a crack, a strand."""
         fr = fr or self.hd
         limb = limb if limb is not None else self.holds(fr, pts[0])
-        ps = [add(fr.surface(p), [0, 0, lift]) for p in pts]
+        ps = []
+        for p in pts:
+            if len(p) < 3 and not fr.hit(p[0], p[1]):
+                break  # it's run off the edge
+            ps.append(add(fr.surface(p), [0, 0, lift]))
         g = self.paint(limb)
         for a, b in zip(ps, ps[1:]):
             d = unit([b[0] - a[0], b[1] - a[1], 0.0])
@@ -1086,6 +1093,91 @@ class Model:
             ln = long * (0.6 + 0.8 * math.sin(math.pi * (i + 0.7) / (n + 0.4)))
             self.horn([add(p, [0, 0, -0.1]), add(p, [0, lean * ln, ln])], [r, 0], col, fr=v, n=3,
                       limbs=[min(fr.limbs) if not fr.limbs & self.skull else self.head] * 2)
+
+    # ---- what the years and whatever did this have added ---------------------------------------------------------------
+    def veins(self, at, n=5, long=0.2, col=(46, 8, 26), wide=0.008, fr=None, arc=(0, 360)):
+        """Dark veins, spreading from a place."""
+        c = (self.mouth if at == "mouth" else at)[:2]
+        for i in range(n):
+            a = math.radians(arc[0] + (arc[1] - arc[0]) * (i + self.rnd.uniform(0.2, 0.8)) / n)
+            pts, k = [], long * self.rnd.uniform(0.7, 1.2)
+            for d in (0.35, 0.7, 1.0):
+                pts.append([c[0] + math.cos(a) * k * d, c[1] + math.sin(a) * k * d])
+                a += self.rnd.uniform(-0.5, 0.5)
+            self.thread(pts, wide, col, fr)
+
+    def drips(self, at, n=3, long=0.3, col=BLOOD, wide=0.014, spread=0.1, fr=None):
+        """What has run out of a place and down the skin."""
+        c = (self.mouth if at == "mouth" else at)[:2]
+        for i in range(n):
+            x = c[0] + spread * ((i + 0.5) / n * 2 - 1)
+            k = long * self.rnd.uniform(0.5, 1.1)
+            self.thread([[x, c[1]], [x * 1.03, c[1] - k * 0.5], [x * 1.05, c[1] - k]], wide, col, fr)
+
+    def crack(self, a, b, n=5, wide=0.011, col=(12, 6, 6), fr=None):
+        """A crack in it from a to b, as if it were china."""
+        pts = []
+        for i in range(n + 1):
+            j = 0 if i in (0, n) else self.rnd.uniform(-0.05, 0.05)
+            pts.append([a[0] + (b[0] - a[0]) * i / n + j, a[1] + (b[1] - a[1]) * i / n + j * 0.6])
+        self.thread(pts, wide, col, fr)
+
+    def strands(self, n=7, wide=0.34, top=0.3, long=0.9, col=HAIR, r=0.022, fr=None, out=0.06):
+        """Wet hair, hanging in front of it."""
+        fr = fr or self.hd
+        for i in range(n):
+            x = wide * ((i + 0.5) / n * 2 - 1) + self.rnd.uniform(-0.03, 0.03)
+            k = long * self.rnd.uniform(0.7, 1.15)
+            y = next((top - 0.04 * j for j in range(12) if fr.hit(x * 0.8, top + 0.04 - 0.04 * j)), top - 0.4)
+            z = fr.surface((x * 0.8, y))[2]
+            self.horn([[x * 0.8, y + 0.02, z - 0.05], [x, y - k * 0.45, z + out], [x * 1.08, y - k, z + out * 0.4]],
+                      [r, r, 0], col, fr=fr, n=3)
+
+    def legs(self, n=2, long=1.0, r=0.045, col=(24, 16, 18), y=0.25, fr=None, step=0.22):
+        """A spider's legs, out of its back, n to each side."""
+        v = (fr or self.bd).view(180)
+        limb = self.torso
+        for i in range(n):
+            h = y - step * i
+            z = v.surface((0.0, h))[2]
+            up = 0.55 - 0.45 * i
+            for s in (-1, 1):
+                self.horn([[s * 0.06, h, z - 0.08], [s * 0.75 * long, h + up * long, z + 0.35 * long],
+                           [s * 1.25 * long, h - 0.15 * long, z + 0.1], [s * 1.45 * long, h - 0.95 * long, z - 0.25 * long]],
+                          [r, r * 0.8, r * 0.6, 0], col, fr=v, n=3, limbs=[limb] * 4)
+
+    def palm_eyes(self, r=0.09, iris=(150, 20, 10), **kw):
+        """An eye in each hand."""
+        for h in self.hands:
+            ps = [self.hd.to(v.p) for v in self.o.verts({h}) if not v.keep]
+            if ps:
+                c = [sum(p[k] for p in ps) / len(ps) for k in range(3)]
+                self.eyeball([c[0], c[1], max(p[2] for p in ps)], r, (0, 0), iris, limb=h, out=0.7, seg=6, **kw)
+
+    def nails(self, pts, long=0.16, r=0.018, col=(150, 150, 160), fr=None):
+        """Things driven into it."""
+        fr = fr or self.hd
+        for x, y in pts:
+            if not fr.hit(x, y):
+                continue
+            z = fr.surface((x, y))[2]
+            self.horn([[x, y, z - 0.05], [x * 1.15, y + 0.03, z + long]], [r, r], col, fr=fr, n=3)
+            self.spark((x * 1.15, y + 0.03, z + long), r * 2.4, col, fr=fr, limb=self.holds(fr, (x, y)))
+
+    def back_face(self, y=0.0, r=0.1, iris=(150, 20, 10), wide=0.2, n=8, bend=0.1):
+        """Another face, on the back of its head."""
+        v = self.hd.view(180)
+        for x in (-1, 1):
+            self.eyeball((x * wide * 0.8, y + 0.14), r, (0, 0), iris, pupil=0.25, out=0.6, fr=v, seg=6)
+        self.grin(self.pit((0, y - 0.12), wide, wide * 0.4, bend=bend, depth=0.12, fr=v), n)
+
+    def strings(self, long=2.4, r=0.012, col=(170, 160, 140)):
+        """What it's worked by: from its head and hands, straight up."""
+        top = [(self.head, [0, 0.45, 0], 0.3)]  # (from inside the head: a hat can flop out from under it)
+        for h in self.hands:
+            top.append((h, self.hd.to(self.o.limbs[h].j), 0.05))
+        for limb, p, down in top:
+            self.horn([add(p, [0, -down, 0]), add(p, [0, long, 0])], [r, r], col, n=3, limbs=[limb] * 2)
 
     def finish(self):
         for m in self.meshes():
