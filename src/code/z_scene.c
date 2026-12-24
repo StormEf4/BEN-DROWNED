@@ -56,8 +56,8 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
 
 #if BEN_CHAOS_ON
     // BEN: Chaos Mode's resculpted people (tools/ben/chaos) are bigger. The fullest rooms had next to nothing to spare
-    // (Romani Ranch with Epona: 304 bytes) and now need up to 113 KB more
-    spaceSize += 124 * 1024;
+    // (the Stock Pot Inn: 7 KB) and now need up to 213 KB more. Termina Field, the tightest, has 330 KB left for actors
+    spaceSize += 224 * 1024;
 #endif
 
     objectCtx->numEntries = 0;

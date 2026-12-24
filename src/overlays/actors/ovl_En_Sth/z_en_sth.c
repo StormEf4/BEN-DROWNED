@@ -9,6 +9,7 @@
 
 #include "z_en_sth.h"
 #include "attributes.h"
+#include "ben/ben.h" // BEN
 
 #define FLAGS (ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_FRIENDLY)
 
@@ -710,6 +711,11 @@ s32 EnSth_OverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* p
 
         // object_sth body has no head by default, forced here from overlay data
         *dList = gEnSthHeadDL;
+#if BEN_CHAOS_ON
+        if (STH_GET_SWAMP_BODY(&this->actor)) { // BEN: Chaos Mode gives each of the two men his own (tools/ben/chaos)
+            *dList = gEnSthHeadDL_ahg;
+        }
+#endif
     }
 
     if ((limbIndex == STH_LIMB_CHEST) || (limbIndex == STH_LIMB_LEFT_FOREARM) ||

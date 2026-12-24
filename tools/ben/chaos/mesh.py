@@ -15,6 +15,8 @@ import struct
 import zlib
 
 ASSETS = "assets/objects"
+OVERLAYS = "assets/overlays"
+NEXT = "\n/* next file */\n"
 
 
 # ---- vectors ---------------------------------------------------------------------------------------------------------
@@ -194,8 +196,9 @@ class Group:
 
     def __init__(self, cmds, state):
         self.cmds, self.tris = cmds, []
-        self.tex, self.size, self.wrap, self.lit, self.xlu = state
+        self.tex, self.size, self.wrap, self.lit, self.xlu, self.holes = (*state, False)[:6]
         self.paint = False  # plain colours, on the vertices
+        self.fine = self.far = False  # only drawn from near, or only from further off (see emit())
 
 
 class Mesh:
@@ -219,10 +222,12 @@ def signed(v):
 
 
 class Obj:
-    def __init__(self, extracted, name, anims=(), attach=None, swap=None):
+    def __init__(self, extracted, name, anims=(), attach=None, swap=None, overlays=()):
+        """overlays: the actors' own files that some of it is drawn from, read as if they were the object's."""
         self.name, self.extracted = name, extracted
         self.dir = os.path.join(extracted, ASSETS, name)
-        self.text = open(os.path.join(self.dir, name + ".c")).read()
+        self.text = NEXT.join(open(os.path.join(d, d.rsplit("/", 1)[1] + ".c")).read() for d in [self.dir] + [
+            "/".join((extracted, OVERLAYS, o)) for o in overlays])
         self.header = open(os.path.join(self.dir, name + ".h")).read()
         self.enums = {m[1]: int(m[0], 16) for m in re.findall(r"/\* 0x([0-9A-Fa-f]+) \*/ (\w+)", self.header)}
         self.vtx = {}
@@ -240,7 +245,9 @@ class Obj:
         self.swap = swap or {}  # (skeleton, limb from 1): display list
         for i in range(len(self.skels)):
             self.load_skeleton(i, anims[i] if i < len(anims) else None)
-        for dl, (skel, i) in (attach or {}).items():  # drawn over a limb by the actor, on that limb's matrix alone
+        for dl, (skel, i, *on) in (attach or {}).items():  # drawn over a limb by the actor, on that limb's matrix alone
+            if on and on[0] not in self.swap.values():
+                continue
             i += self.roots[skel] - 1
             self.meshes[dl] = self.load_mesh(dl, i)
             if self.meshes[dl]:
@@ -292,8 +299,14 @@ class Obj:
                 self.meshes[self.limbs[i].dl] = self.load_mesh(self.limbs[i].dl, i)
 
     def load_anim(self, want, n):
-        """An idle pose: `want` ("Anim" or "object:Anim"), or the first of the object's own that sounds like one."""
+        """An idle pose: `want` ("Anim", "object:Anim", or "link:Anim" for one who moves as Link does), or the first of the
+        object's own that sounds like one."""
         text = self.text
+        if want and want.startswith("link:"):
+            text = open(os.path.join(self.extracted, "assets/misc/link_animetion/link_animetion.c")).read()
+            i = text.index("s16 " + want[5:] + "_Data[")
+            data = [int(x, 0) for x in re.findall(r"-?0x[0-9A-Fa-f]+|-?\d+", text[text.index("{", i):text.index("};", i)][:9 * 4 * n])]
+            return [data[k:k + 3] for k in range(0, 3 * n, 3)]
         if want and ":" in want:
             other, want = want.split(":")
             text = open(os.path.join(self.extracted, ASSETS, other, other + ".c")).read()
@@ -332,13 +345,13 @@ class Obj:
     def load_mesh(self, name, limb):
         skel = self.limbs[limb].skel
         mesh = Mesh(name, limb, self.flex[skel] and limb in self.order[skel])
-        state = dict(limb=limb, tex=None, size=(32, 32), wrap=("", ""), lit=True, xlu=False)
+        state = dict(limb=limb, tex=None, size=(32, 32), wrap=("", ""), lit=True, xlu=False, holes=False)
         buf, cmds = {}, []
 
         def group():
             nonlocal cmds
             if cmds or not mesh.groups:
-                mesh.groups.append(Group(cmds, [state[k] for k in ("tex", "size", "wrap", "lit", "xlu")]))
+                mesh.groups.append(Group(cmds, [state[k] for k in ("tex", "size", "wrap", "lit", "xlu", "holes")]))
                 cmds = []
             return mesh.groups[-1]
 
@@ -392,7 +405,7 @@ class Obj:
                     elif op == "gsSPClearGeometryMode" and "G_LIGHTING" in args:
                         state["lit"] = False
                     elif op == "gsDPSetRenderMode":
-                        state["xlu"] = "XLU" in args
+                        state["xlu"], state["holes"] = "XLU" in args, "TEX_EDGE" in args
                     cmds.append(c)
 
         try:
@@ -421,13 +434,13 @@ class Obj:
         faces = {}
         for _, mesh in self.all_meshes():
             for g in mesh.groups:
-                for t in g.tris:
+                for t in g.tris if not g.paint else []:
                     n = cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p))
                     for v in t:
                         faces.setdefault(key(v.p), []).append(n)
         for _, mesh in self.all_meshes():
             for g in mesh.groups:
-                if not g.lit:
+                if not g.lit or g.paint:
                     continue
                 for t in g.tris:
                     own = unit(cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p)), t[0].n)
@@ -442,10 +455,36 @@ class Obj:
                         v.n = unit(total, own)
 
     def emit(self, mesh):
-        """(vertex array, display list) as C."""
-        vname = mesh.name + "ChaosVtx"
-        out, arr = [], []
-        for g in mesh.groups:
+        """(its vertices, its display list) as C. If some of it is only for near, there's a plainer list too: the first
+        command of the usual one does nothing but say where that is, for Ben_ChaosMesh (src/ben/ben_chaos.c)."""
+        arr, text = [], []
+
+        def write(end, cmds):
+            text.append("Gfx %s[] = {\n    %s,\n};" % (mesh.name + end, ",\n    ".join(cmds)))
+        fine = [g for g in mesh.groups if g.fine] if mesh.main else []
+        if fine:
+            rest = [g for g in mesh.groups if not (g.fine or g.far)]
+            glow = [g for g in rest if g.paint and g.xlu]  # over everything
+            write("Skin", self.run(mesh, [g for g in rest if g not in glow], arr) + ["gsSPEndDisplayList()"])
+            write("Glow", self.run(mesh, glow, arr) + mesh.tail + ["gsSPEndDisplayList()"])
+            write("Far", ["gsSPDisplayList(%sSkin)" % mesh.name] + self.run(mesh, [g for g in mesh.groups if g.far], arr) +
+                  ["gsSPBranchList(%sGlow)" % mesh.name])
+            write("", ["gsDma1p(G_NOOP, %sFar, 0, 0xBE)" % mesh.name, "gsSPDisplayList(%sSkin)" % mesh.name] +
+                  self.run(mesh, sorted(fine, key=lambda g: g.xlu), arr) + ["gsSPBranchList(%sGlow)" % mesh.name])
+        else:
+            write("", self.run(mesh, mesh.groups, arr) + mesh.tail + ["gsSPEndDisplayList()"])
+        self.count = getattr(self, "count", 0) + len(arr)
+        vt = "Vtx %sChaosVtx[] = {\n%s\n};\n\n" % (mesh.name, "\n".join("    VTX(%d, %d, %d, %d, %d, %d, %d, %d, %d)," % v
+                                                                       for v in arr)) if arr else ""
+        return vt + "\n\n".join(text)
+
+    def run(self, mesh, groups, arr):
+        """The commands that draw some of a mesh, putting its vertices in `arr`."""
+        out = []
+        now = mesh.limb  # whose matrix is loaded: it starts with its own, and is left with it
+        load = "gsSPMatrix(0x%08X, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW)"
+        mtx = {lb: 0x0D000000 + 0x40 * i for i, lb in enumerate(self.order[self.limbs[mesh.limb].skel])} if mesh.flex else {}
+        for g in groups:
             out += g.cmds
             todo = list(g.tris)
             while todo:
@@ -461,15 +500,14 @@ class Obj:
                         slots.setdefault(k, None)
                     batch.append(ks)
                 todo = rest
-                byl = sorted(slots, key=lambda k: k[0] == mesh.limb)
-                byl.sort(key=lambda k: (k[0] == mesh.limb, k[0]))
+                byl = sorted(slots, key=lambda k: (k[0] != now, k[0]))
                 at = 0
                 for limb in dict.fromkeys(k[0] for k in byl):
                     ks = [k for k in byl if k[0] == limb]
-                    if mesh.flex:
-                        out.append("gsSPMatrix(0x%08X, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW)" %
-                                   (0x0D000000 + 0x40 * self.order[self.limbs[limb].skel].index(limb)))
-                    out.append("gsSPVertex(&%s[%d], %d, %d)" % (vname, len(arr), len(ks), at))
+                    if mesh.flex and limb != now:
+                        out.append(load % mtx[limb])
+                        now = limb
+                    out.append("gsSPVertex(&%sChaosVtx[%d], %d, %d)" % (mesh.name, len(arr), len(ks), at))
                     for k in ks:
                         slots[k] = at
                         at += 1
@@ -479,11 +517,9 @@ class Obj:
                     out.append("gsSP2Triangles(%d, %d, %d, 0, %d, %d, %d, 0)" % (*idx[a], *idx[a + 1]))
                 if len(idx) % 2:
                     out.append("gsSP1Triangle(%d, %d, %d, 0)" % tuple(idx[-1]))
-        out += mesh.tail + ["gsSPEndDisplayList()"]
-        self.count = getattr(self, "count", 0) + len(arr)
-        vt = "Vtx %s[] = {\n%s\n};\n\n" % (vname, "\n".join("    VTX(%d, %d, %d, %d, %d, %d, %d, %d, %d)," % v
-                                                          for v in arr)) if arr else ""
-        return vt, "\n    " + ",\n    ".join(out) + ",\n"
+        if now != mesh.limb:
+            out.append(load % mtx[mesh.limb])
+        return out
 
     def pack(self, v, lit):
         lb = self.limbs[v.limb]
@@ -497,12 +533,11 @@ class Obj:
                 *(max(-32768, min(32767, int(round(x)))) for x in v.uv), *c)
 
     def source(self):
-        """The whole object's C, resculpted."""
+        """The whole object's C, resculpted, then that of each overlay it was read with."""
         text = self.text
         for name, mesh in self.all_meshes():
-            vt, dl = self.emit(mesh)
-            text = re.sub(r"Gfx " + name + r"\[\w*\] = \{.*?\};", lambda m: vt + "Gfx " + name + "[] = {" + dl + "};", text,
-                          count=1, flags=re.S)
+            c = self.emit(mesh)
+            text = re.sub(r"Gfx " + name + r"\[\w*\] = \{.*?\};", lambda m: c, text, count=1, flags=re.S)
         for i, lb in enumerate(self.limbs):
             if lb.parent < 0:
                 continue
@@ -524,7 +559,7 @@ class Obj:
             text = re.sub(r"gsSPVertex\(&?" + v + r"(?:\[(\d+)\])?,", lambda m: "gsSPVertex(&%s[%d]," % (
                 v, at[int(m[1] or 0)]), text)
             self.count += len(arr)
-        return text
+        return text.split(NEXT)
 
 
 def key(p):

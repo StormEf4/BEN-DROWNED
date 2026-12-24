@@ -32,6 +32,7 @@
 
 #include "ben/ben.h"
 #include "global.h"
+#include "z64speed_meter.h"
 
 #define CHAOS_PERSON_LEASH 450.0f   // nobody goes further than this from where they belong
 #define CHAOS_MONSTER_CHANCE 0.025f // a monster out of sight: this likely, each frame (~2 s)
@@ -110,7 +111,9 @@ typedef struct BenPose {
 #define POSE_REALS 25
 
 /**
- * Which of a skeleton's joints is what (as Ben_ChaosLimb counts them, from 1; 0 for none).
+ * Which of a skeleton's joints is what (as Ben_ChaosLimb counts them, from 1; 0 for none). The head is the joint that
+ * all of it hangs from, not only the part with the face on: a hat, a veil or an eye on a joint of its own has to go
+ * with it.
  */
 typedef struct BenBones {
     /* 0x0 */ s16 object;
@@ -352,10 +355,10 @@ static BenBones sChaosBones[] = {
     { OBJECT_AHG, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 6091 },
     { OBJECT_AL, 16, 2, { { 5, 6, 7 }, { 8, 9, 10 } }, 6265 },
     { OBJECT_AN1, 9, 2, { { 6, 7, 8 }, { 3, 4, 5 } }, 6449 },
-    { OBJECT_AND, 18, 17, { { 7, 8, 9 }, { 4, 5, 6 } }, 6840 },
+    { OBJECT_AND, 17, 2, { { 7, 8, 9 }, { 4, 5, 6 } }, 6840 },
     { OBJECT_ANI, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 6110 },
     { OBJECT_AOB, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 7433 },
-    { OBJECT_AZ, 6, 5, { { 0, 0, 0 }, { 0, 0, 0 } }, 5950 },
+    { OBJECT_AZ, 5, 4, { { 0, 0, 0 }, { 0, 0, 0 } }, 5950 },
     { OBJECT_BAI, 9, 8, { { 16, 18, 19 }, { 10, 12, 13 } }, 7867 },
     { OBJECT_BAL, 22, 4, { { 10, 12, 13 }, { 17, 19, 20 } }, 5485 },
     { OBJECT_BBA, 7, 5, { { 14, 16, 17 }, { 10, 12, 13 } }, 4778 },
@@ -365,36 +368,36 @@ static BenBones sChaosBones[] = {
     { OBJECT_BOJ, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 6158 },
     { OBJECT_CNE, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 6307 },
     { OBJECT_COW, 2, 1, { { 0, 0, 0 }, { 0, 0, 0 } }, 7096 },
-    { OBJECT_CS, 18, 8, { { 12, 13, 15 }, { 9, 10, 11 } }, 3246 },
-    { OBJECT_DAI, 11, 9, { { 13, 14, 15 }, { 16, 17, 18 } }, 5292 },
+    { OBJECT_CS, 17, 8, { { 12, 13, 15 }, { 9, 10, 11 } }, 3246 },
+    { OBJECT_DAI, 10, 9, { { 13, 14, 15 }, { 16, 17, 18 } }, 5292 },
     { OBJECT_DAIKU, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 7386 },
-    { OBJECT_DNJ, 27, 9, { { 10, 11, 12 }, { 22, 23, 24 } }, 7425 },
+    { OBJECT_DNJ, 9, 9, { { 10, 11, 12 }, { 22, 23, 24 } }, 7425 },
     { OBJECT_DNK, 2, 1, { { 0, 0, 0 }, { 0, 0, 0 } }, 4566 },
-    { OBJECT_DNO, 30, 9, { { 18, 19, 20 }, { 31, 32, 0 } }, 5524 },
+    { OBJECT_DNO, 9, 9, { { 10, 13, 16 }, { 23, 26, 29 } }, 5524 },
     { OBJECT_DNQ, 12, 4, { { 8, 9, 10 }, { 5, 6, 7 } }, 5849 },
     { OBJECT_DNS, 2, 1, { { 0, 0, 0 }, { 0, 0, 0 } }, 8093 },
     { OBJECT_DNT, 9, 1, { { 13, 14, 15 }, { 18, 19, 20 } }, 7278 },
-    { OBJECT_DOG, 5, 3, { { 0, 0, 0 }, { 0, 0, 0 } }, 3797 },
+    { OBJECT_DOG, 4, 3, { { 0, 0, 0 }, { 0, 0, 0 } }, 3797 },
     { OBJECT_DS2N, 18, 11, { { 15, 16, 17 }, { 12, 13, 14 } }, 6995 },
     { OBJECT_DT, 12, 2, { { 7, 8, 9 }, { 4, 5, 6 } }, 8281 },
     { OBJECT_FISH, 8, 1, { { 5, 6, 7 }, { 2, 3, 4 } }, 7807 },
-    { OBJECT_FR, 4, 2, { { 13, 14, 15 }, { 10, 11, 12 } }, 1377 },
-    { OBJECT_FSN, 16, 8, { { 9, 10, 11 }, { 12, 13, 14 } }, 6698 },
+    { OBJECT_FR, 3, 2, { { 13, 14, 15 }, { 10, 11, 12 } }, 1377 },
+    { OBJECT_FSN, 15, 8, { { 9, 10, 11 }, { 12, 13, 14 } }, 6698 },
     { OBJECT_FU, 14, 8, { { 11, 12, 13 }, { 9, 10, 0 } }, 7363 },
     { OBJECT_GE1, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 6193 },
-    { OBJECT_GELDB, 6, 2, { { 7, 8, 10 }, { 12, 13, 15 } }, 7307 },
+    { OBJECT_GELDB, 3, 2, { { 7, 8, 10 }, { 12, 13, 15 } }, 7307 },
     { OBJECT_GG, 4, 2, { { 7, 8, 9 }, { 11, 12, 13 } }, 9799 },
     { OBJECT_GIANT, 1, 1, { { 13, 14, 15 }, { 9, 10, 11 } }, 8037 },
     { OBJECT_GK, 17, 9, { { 13, 14, 15 }, { 10, 11, 12 } }, 5964 },
-    { OBJECT_GLA, 6, 2, { { 12, 13, 14 }, { 7, 8, 10 } }, 5665 },
-    { OBJECT_HARFGIBUD, 11, 3, { { 7, 8, 9 }, { 4, 5, 6 } }, 6583 },
-    { OBJECT_HS, 9, 1, { { 5, 6, 7 }, { 2, 3, 4 } }, 5903 },
+    { OBJECT_GLA, 3, 2, { { 12, 13, 14 }, { 7, 8, 10 } }, 5665 },
+    { OBJECT_HARFGIBUD, 10, 3, { { 7, 8, 9 }, { 4, 5, 6 } }, 6583 },
+    { OBJECT_HS, 8, 1, { { 5, 6, 7 }, { 2, 3, 4 } }, 5903 },
     { OBJECT_IKN_DEMO, 1, 1, { { 0, 0, 0 }, { 0, 0, 0 } }, 1520 },
     { OBJECT_IN, 16, 9, { { 13, 14, 15 }, { 10, 11, 12 } }, 6302 },
     { OBJECT_IN2, 16, 9, { { 13, 14, 15 }, { 10, 11, 12 } }, 6965 },
-    { OBJECT_JG, 21, 4, { { 12, 13, 15 }, { 6, 7, 9 } }, 8896 },
+    { OBJECT_JG, 17, 4, { { 12, 13, 15 }, { 6, 7, 9 } }, 8896 },
     { OBJECT_JS, 12, 5, { { 9, 10, 11 }, { 6, 7, 8 } }, 4916 },
-    { OBJECT_KA, 11, 3, { { 12, 14, 15 }, { 18, 20, 21 } }, 7651 },
+    { OBJECT_KA, 4, 3, { { 12, 14, 15 }, { 18, 20, 21 } }, 7651 },
     { OBJECT_KBT, 9, 8, { { 16, 17, 19 }, { 12, 14, 15 } }, 1920 },
     { OBJECT_KGY, 11, 10, { { 19, 21, 22 }, { 14, 16, 17 } }, 13010 },
     { OBJECT_KITAN, 3, 2, { { 0, 0, 0 }, { 0, 0, 0 } }, 3674 },
@@ -402,14 +405,14 @@ static BenBones sChaosBones[] = {
     { OBJECT_MA2, 9, 2, { { 6, 7, 8 }, { 3, 4, 5 } }, 6010 },
     { OBJECT_MK, 11, 9, { { 6, 7, 8 }, { 3, 4, 5 } }, 5105 },
     { OBJECT_MM, 15, 8, { { 12, 13, 14 }, { 9, 10, 11 } }, 7064 },
-    { OBJECT_MNK, 6, 2, { { 8, 9, 10 }, { 11, 12, 13 } }, 2122 },
+    { OBJECT_MNK, 3, 2, { { 8, 9, 10 }, { 11, 12, 13 } }, 2122 },
     { OBJECT_MS, 5, 1, { { 0, 0, 0 }, { 2, 3, 4 } }, 2868 },
     { OBJECT_MU, 9, 1, { { 12, 14, 15 }, { 16, 18, 19 } }, 6579 },
     { OBJECT_NB, 5, 4, { { 0, 0, 0 }, { 0, 0, 0 } }, 4979 },
     { OBJECT_OF1D_MAP, 17, 10, { { 14, 15, 16 }, { 11, 12, 13 } }, 3441 },
     { OBJECT_OB, 10, 3, { { 7, 8, 9 }, { 4, 5, 6 } }, 4411 },
     { OBJECT_OSN, 11, 3, { { 7, 8, 9 }, { 4, 5, 6 } }, 7974 },
-    { OBJECT_OT, 10, 1, { { 0, 0, 0 }, { 0, 0, 0 } }, 1045 },
+    { OBJECT_OT, 3, 2, { { 0, 0, 0 }, { 0, 0, 0 } }, 1045 },
     { OBJECT_OWL, 3, 2, { { 0, 0, 0 }, { 0, 0, 0 } }, 3567 },
     { OBJECT_PAMERA, 9, 2, { { 6, 7, 8 }, { 3, 4, 5 } }, 3133 },
     { OBJECT_PS, 7, 2, { { 0, 0, 0 }, { 0, 0, 0 } }, 7723 },
@@ -596,8 +599,73 @@ static void Ben_ChaosPerson(PlayState* play, BenMind* mind, s32 busy) {
     }
 }
 
+/**
+ * How much of somebody is drawn. tools/ben/chaos gives every mesh a plainer one too, without its stains, its teeth and
+ * veins or the insides of its holes. That's for whoever's too far away for them to show, and when there are more people
+ * about than there's time to draw, for all but the nearest: the more often it's late, the fewer get everything.
+ */
+#define CHAOS_CROWD 16                      // it only counts the nearest
+#define CHAOS_DETAIL_FAR 10.0f              // too far, in their own heights
+#define CHAOS_SLOW OS_USEC_TO_CYCLES(40000) // a frame has 50 ms, and the sound takes some
+#define CHAOS_FAST OS_USEC_TO_CYCLES(33000)
+#define CHAOS_PLAINER (_SHIFTL(G_NOOP, 24, 8) | _SHIFTL(0xBE, 16, 8)) // see emit() in tools/ben/chaos/mesh.py
+
+static f32 sChaosCrowd[CHAOS_CROWD]; // how far off everyone drawn in this frame is, the nearest first
+static s32 sChaosCrowdSize;
+static s32 sChaosFull = CHAOS_CROWD - 1; // how many get everything
+static f32 sChaosDetail;                 // and so how far off that is, going by the last frame
+static s32 sChaosPlain;                  // whether whoever's being drawn doesn't
+
+static void Ben_ChaosCount(void) {
+    if (gRSPGfxTimeTotal > CHAOS_SLOW) {
+        sChaosFull = MAX(MIN(sChaosFull, sChaosCrowdSize) - 1, 1);
+    } else if ((gRSPGfxTimeTotal < CHAOS_FAST) && (sChaosFull < CHAOS_CROWD - 1) && ((sChaosClock % 8) == 0)) {
+        sChaosFull++;
+    }
+    sChaosDetail = 32000.0f;
+    if (sChaosCrowdSize > sChaosFull) {
+        sChaosDetail = (sChaosCrowd[sChaosFull - 1] + sChaosCrowd[sChaosFull]) / 2.0f;
+    }
+    sChaosCrowdSize = 0;
+}
+
+/**
+ * Counts somebody in as they're about to be drawn, and says whether they get the plainer one.
+ */
+static s32 Ben_ChaosIsPlain(PlayState* play, Actor* actor, f32 tall) {
+    f32 dist = actor->projectedW;
+    s32 i;
+
+    for (i = MIN(sChaosCrowdSize, CHAOS_CROWD); (i > 0) && (sChaosCrowd[i - 1] > dist); i--) {
+        if (i < CHAOS_CROWD) {
+            sChaosCrowd[i] = sChaosCrowd[i - 1];
+        }
+    }
+    if (i < CHAOS_CROWD) {
+        sChaosCrowd[i] = dist;
+    }
+    sChaosCrowdSize++;
+    // (a telescope brings them nearer)
+    return (dist > sChaosDetail) || (dist * play->view.fovy > CHAOS_DETAIL_FAR * 60.0f * tall);
+}
+
+/**
+ * The mesh to draw in place of one, if it's to be a plainer one. The first command of a mesh that has one says where it
+ * is (tools/ben/chaos/mesh.py).
+ */
+Gfx* Ben_ChaosMesh(Gfx* mesh) {
+    Gfx* first;
+
+    if (!sChaosPlain || (mesh == NULL) || ((SEGMENT_NUMBER(mesh) != 0x06) && (SEGMENT_NUMBER(mesh) != 0x00))) {
+        return mesh;
+    }
+    first = Lib_SegmentedToVirtual(mesh);
+    return (first->words.w0 == CHAOS_PLAINER) ? (Gfx*)first->words.w1 : mesh;
+}
+
 void Ben_ChaosUpdate(PlayState* play) {
     sChaosClock++;
+    Ben_ChaosCount();
     if (sChaosGrabWait > 0) {
         sChaosGrabWait--;
     }
@@ -694,6 +762,10 @@ s32 Ben_ChaosActorDraw(PlayState* play, Actor* actor) {
     // Its skeleton, as it's drawn
     sChaosDrawing = actor;
     sChaosMind = Ben_ChaosMind(play, actor);
+    if ((sChaosMind != NULL) || (actor->category == ACTORCAT_NPC)) {
+        sChaosPlain =
+            Ben_ChaosIsPlain(play, actor, (sChaosMind != NULL) ? sChaosMind->bones->tall * actor->scale.y : 60.0f);
+    }
     if (sChaosMind != NULL) {
         Ben_ChaosPersonDraw(sChaosMind);
     } else {
@@ -997,4 +1069,5 @@ void Ben_ChaosActorDrawEnd(PlayState* play, Actor* actor, s32 drawn) {
     }
     sChaosDrawing = NULL;
     sChaosMind = NULL;
+    sChaosPlain = false;
 }

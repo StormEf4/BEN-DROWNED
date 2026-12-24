@@ -713,6 +713,15 @@ $(foreach o,$(CHAOS_OBJECTS),$(BUILD_DIR)/assets/objects/$o/$o.o): $(BUILD_DIR)/
 	$(CC) -c $(CFLAGS) -I$(CHAOS_DIR) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
+
+# Two actors draw a head from their own file, which is part of their code
+  CHAOS_OVERLAYS := $(shell $(PYTHON) tools/ben/chaos/sculpt.py --overlays)
+
+$(foreach o,$(CHAOS_OVERLAYS),$(CHAOS_DIR)/assets/overlays/$o/$o.c): $(CHAOS_DIR)/%.c: $(EXTRACTED_DIR)/%.c $(wildcard tools/ben/chaos/*.py)
+	$(PYTHON) tools/ben/chaos/sculpt.py $(EXTRACTED_DIR) $(CHAOS_DIR) $(notdir $*)
+
+$(foreach o,$(CHAOS_OVERLAYS),$(eval $(filter $(BUILD_DIR)/src/overlays/actors/$o/%.o,$(O_FILES)): $(CHAOS_DIR)/assets/overlays/$o/$o.c))
+$(foreach o,$(CHAOS_OVERLAYS),$(eval $(filter $(BUILD_DIR)/src/overlays/actors/$o/%.o,$(O_FILES)): IINC := -I$(CHAOS_DIR) $(IINC)))
 endif
 endif
 

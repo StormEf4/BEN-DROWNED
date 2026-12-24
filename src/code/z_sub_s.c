@@ -65,7 +65,7 @@ Gfx* SubS_DrawTransformFlexLimb(PlayState* play, s32 limbIndex, void** skeleton,
     newDList = limbDList = limb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &newDList, &pos, &rot, actor, &gfx)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &newDList); // BEN: Chaos Mode
         Matrix_Push();
 
         transformLimbDraw(play, limbIndex, actor, &gfx);
@@ -131,7 +131,7 @@ Gfx* SubS_DrawTransformFlex(PlayState* play, void** skeleton, Vec3s* jointTable,
     limbDList = rootLimb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &newDList, &pos, &rot, actor, &gfx)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &newDList); // BEN: Chaos Mode
         Matrix_Push();
 
         transformLimbDraw(play, 1, actor, &gfx);

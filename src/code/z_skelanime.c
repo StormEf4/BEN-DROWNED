@@ -48,7 +48,7 @@ void SkelAnime_DrawLimbLod(PlayState* play, s32 limbIndex, void** skeleton, Vec3
 
     dList = limb->dLists[lod];
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &dList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &dList); // BEN: Chaos Mode
         if (dList != NULL) {
             Gfx* gfx = POLY_OPA_DISP;
 
@@ -105,7 +105,7 @@ void SkelAnime_DrawLod(PlayState* play, void** skeleton, Vec3s* jointTable, Over
     dList = rootLimb->dLists[lod];
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &dList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &dList); // BEN: Chaos Mode
         if (dList != NULL) {
             Gfx* gfx = POLY_OPA_DISP;
 
@@ -159,7 +159,7 @@ void SkelAnime_DrawFlexLimbLod(PlayState* play, s32 limbIndex, void** skeleton, 
     newDList = limbDList = limb->dLists[lod];
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &newDList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &newDList); // BEN: Chaos Mode
         if (newDList != NULL) {
             Matrix_ToMtx(*mtx);
             gSPMatrix(POLY_OPA_DISP++, *mtx, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
@@ -225,7 +225,7 @@ void SkelAnime_DrawFlexLod(PlayState* play, void** skeleton, Vec3s* jointTable, 
     newDList = limbDList = rootLimb->dLists[lod];
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &newDList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &newDList); // BEN: Chaos Mode
         if (newDList != NULL) {
             Gfx* gfx = POLY_OPA_DISP;
 
@@ -276,7 +276,7 @@ void SkelAnime_DrawLimbOpa(PlayState* play, s32 limbIndex, void** skeleton, Vec3
     dList = limb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &dList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &dList); // BEN: Chaos Mode
         if (dList != NULL) {
             Gfx* gfx = POLY_OPA_DISP;
 
@@ -332,7 +332,7 @@ void SkelAnime_DrawOpa(PlayState* play, void** skeleton, Vec3s* jointTable, Over
     dList = rootLimb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &dList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &dList); // BEN: Chaos Mode
         if (dList != NULL) {
             Gfx* gfx = POLY_OPA_DISP;
 
@@ -380,7 +380,7 @@ void SkelAnime_DrawFlexLimbOpa(PlayState* play, s32 limbIndex, void** skeleton, 
     newDList = limbDList = limb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &newDList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &newDList); // BEN: Chaos Mode
         if (newDList != NULL) {
             Matrix_ToMtx(*limbMatricies);
             gSPMatrix(POLY_OPA_DISP++, *limbMatricies, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
@@ -446,7 +446,7 @@ void SkelAnime_DrawFlexOpa(PlayState* play, void** skeleton, Vec3s* jointTable, 
     newDList = limbDList = rootLimb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &newDList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &newDList); // BEN: Chaos Mode
         if (newDList != NULL) {
             Gfx* gfx = POLY_OPA_DISP;
 
@@ -500,7 +500,7 @@ void SkelAnime_DrawTransformFlexLimbOpa(PlayState* play, s32 limbIndex, void** s
     newDList = limbDList = limb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &newDList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &newDList); // BEN: Chaos Mode
         Matrix_Push();
 
         transformLimbDraw(play, limbIndex, actor);
@@ -582,7 +582,7 @@ void SkelAnime_DrawTransformFlexOpa(PlayState* play, void** skeleton, Vec3s* joi
     newDList = limbDList = rootLimb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &newDList, &pos, &rot, actor)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &newDList); // BEN: Chaos Mode
         Matrix_Push();
 
         transformLimbDraw(play, 1, actor);
@@ -676,7 +676,7 @@ Gfx* SkelAnime_DrawLimb(PlayState* play, s32 limbIndex, void** skeleton, Vec3s* 
     dList = limb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &dList, &pos, &rot, actor, &gfx)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &dList); // BEN: Chaos Mode
         if (dList != NULL) {
             MATRIX_FINALIZE_AND_LOAD(&gfx[0], play->state.gfxCtx);
             gSPDisplayList(&gfx[1], dList);
@@ -730,7 +730,7 @@ Gfx* SkelAnime_Draw(PlayState* play, void** skeleton, Vec3s* jointTable, Overrid
     dList = rootLimb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &dList, &pos, &rot, actor, &gfx)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &dList); // BEN: Chaos Mode
         if (dList != NULL) {
             MATRIX_FINALIZE_AND_LOAD(&gfx[0], play->state.gfxCtx);
             gSPDisplayList(&gfx[1], dList);
@@ -777,7 +777,7 @@ Gfx* SkelAnime_DrawFlexLimb(PlayState* play, s32 limbIndex, void** skeleton, Vec
     newDList = limbDList = limb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &newDList, &pos, &rot, actor, &gfx)) {
-        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot, &newDList); // BEN: Chaos Mode
         if (newDList != NULL) {
             gSPMatrix(&gfx[0], Matrix_ToMtx(*mtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
             gSPDisplayList(&gfx[1], newDList);
@@ -846,7 +846,7 @@ Gfx* SkelAnime_DrawFlex(PlayState* play, void** skeleton, Vec3s* jointTable, s32
     newDList = limbDList = rootLimb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &newDList, &pos, &rot, actor, &gfx)) {
-        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot, &newDList); // BEN: Chaos Mode
         if (newDList != NULL) {
             gSPMatrix(&gfx[0], Matrix_ToMtx(mtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
             gSPDisplayList(&gfx[1], newDList);

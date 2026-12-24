@@ -16,6 +16,14 @@ BLACK, BLOOD, FLESH, BONE = (0, 0, 0), (70, 4, 6), (128, 40, 38), (196, 184, 150
 WHITE, TEETH, HAIR = (214, 208, 196), (206, 196, 158), (14, 10, 10)
 
 
+SPLIT, FAINT = 28, 0.18  # a stain cuts a triangle across which it bends more than this, and leaves out what's paler
+FINE = 0.06  # what isn't as big as this (in square head units, all round) is left out from far off
+ALWAYS, EDGE, LIP, BACK, END = "always", "edge", "lip", "back", "end"  # (Vert.keep) not that; the points of a hole's walls
+# How the game leaves things after most meshes
+AFTER = ["gsDPPipeSync()", "gsDPSetRenderMode(G_RM_FOG_SHADE_A, G_RM_AA_ZB_OPA_SURF2)",
+         "gsSPSetGeometryMode(G_CULL_BACK | G_FOG | G_LIGHTING)"]
+
+
 def smooth(x):
     x = max(0.0, min(1.0, x))
     return x * x * (3 - 2 * x)
@@ -41,6 +49,7 @@ class Frame:
 
     def __init__(self, model, c, r, u, f, h, limbs):
         self.m, self.c, self.r, self.u, self.f, self.h, self.limbs = model, c, r, u, f, h, set(limbs)
+        self.seen = None
 
     def to(self, p):
         d = sub(p, self.c)
@@ -57,24 +66,36 @@ class Frame:
         r, f = spin(self.r, self.u, yaw), spin(self.f, self.u, yaw)
         return Frame(self.m, self.c, r, spin(self.u, r, -pitch), spin(f, r, -pitch), self.h, self.limbs)
 
+    def faces(self):
+        """What can be seen of it from the front: each triangle laid flat, its box first."""
+        now = (self.m.stamp, self.h, *self.c, *self.u, *self.f, *sorted(self.limbs))
+        if self.seen is None or self.seen[0] != now:
+            out = []
+            for m in self.m.meshes(self.limbs):
+                for g in m.groups:
+                    if g.paint:
+                        continue
+                    for t in g.tris:
+                        a, b, c = (self.to(v.p) for v in t)
+                        d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+                        if d >= 1e-7:  # not edge on, or facing away
+                            out.append((min(a[0], b[0], c[0]) - 1e-4, max(a[0], b[0], c[0]) + 1e-4,
+                                        min(a[1], b[1], c[1]) - 1e-4, max(a[1], b[1], c[1]) + 1e-4, a, b, c, d, g, t))
+            self.seen = (now, out)
+        return self.seen[1]
+
     def hit(self, x, y):
         """The front-most triangle at (right, up): (depth, group, triangle, its weights), or None."""
         best = None
-        for m in self.m.meshes(self.limbs):
-            for g in m.groups:
-                if g.paint:
-                    continue
-                for t in g.tris:
-                    a, b, c = (self.to(v.p) for v in t)
-                    d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
-                    if d < 1e-7:  # edge on, or facing away
-                        continue
-                    s = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d
-                    k = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d
-                    if s >= -1e-4 and k >= -1e-4 and s + k <= 1.0001:
-                        z = a[2] + (b[2] - a[2]) * s + (c[2] - a[2]) * k
-                        if best is None or z > best[0]:
-                            best = (z, g, t, (1 - s - k, s, k))
+        for x0, x1, y0, y1, a, b, c, d, g, t in self.faces():
+            if x < x0 or x > x1 or y < y0 or y > y1:
+                continue
+            s = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d
+            k = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d
+            if s >= -1e-4 and k >= -1e-4 and s + k <= 1.0001:
+                z = a[2] + (b[2] - a[2]) * s + (c[2] - a[2]) * k
+                if best is None or z > best[0]:
+                    best = (z, g, t, (1 - s - k, s, k))
         return best
 
     def surface(self, q):
@@ -88,40 +109,74 @@ class Frame:
 
 
 class Pit:
-    """A hole that was cut: where its rim is, for what goes round or into it."""
+    """A place on the skin with an edge, an ellipse or bent like a smile: a hole that was cut there, or a stain."""
 
-    def __init__(self, fr, at, rx, ry, turn, bend, rim):
+    def __init__(self, fr, at, rx, ry, turn=0, bend=0.0):
         self.fr, self.at, self.rx, self.ry, self.bend = fr, at, rx, ry, bend
         self.ct, self.st = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-        self.rim = sorted((math.atan2(*reversed(self.norm(fr.to(p)))), fr.to(p)) for p in rim)
+        self.rim = []  # of a hole: [(angle, point, the limb it's on)]
 
     def norm(self, q):
-        """(x, y) in the hole, its rim being 1 from the middle."""
+        """(x, y) in it, its edge being 1 from the middle."""
         x, y = q[0] - self.at[0], q[1] - self.at[1]
         x, y = x * self.ct + y * self.st, y * self.ct - x * self.st
         return [x / self.rx, (y - self.bend * (x / self.rx) ** 2) / self.ry]
 
+    def place(self, a, k=1.0):
+        """The other way: k of the way out to the edge at an angle (degrees, 0 is right and 90 up)."""
+        x, y = k * math.cos(math.radians(a)), k * math.sin(math.radians(a))
+        x, y = x * self.rx, y * self.ry + self.bend * x * x
+        return [self.at[0] + x * self.ct - y * self.st, self.at[1] + x * self.st + y * self.ct]
+
     def edge(self, a):
-        """The rim at an angle (degrees, 0 is right and 90 up)."""
-        a = math.radians(a)
-        a = math.atan2(math.sin(a), math.cos(a))
-        rim = self.rim
+        """The rim at an angle."""
+        a, rim = a % 360, self.rim
         for i in range(len(rim)):
-            a0, p0 = rim[i - 1]
-            a1, p1 = rim[i]
-            if i == 0:
-                a0 -= 2 * math.pi
-            for turn in (0, 2 * math.pi):
-                if a0 <= a - turn <= a1 or a0 <= a + turn <= a1:
-                    at = a - turn if a0 <= a - turn <= a1 else a + turn
-                    return lerp(p0, p1, (at - a0) / max(a1 - a0, 1e-6))
+            (a0, p0, _), (a1, p1, _) = rim[i - 1], rim[i]
+            if (a - a0) % 360 <= (a1 - a0) % 360:
+                return lerp(p0, p1, ((a - a0) % 360) / max((a1 - a0) % 360, 1e-6))
         return list(rim[0][1])
+
+    def firm(self, a):
+        """That angle, or the nearest where the rim is all one limb's."""
+        a, rim = a % 360, self.rim
+        for i in range(len(rim)):
+            (a0, _, l0), (a1, _, l1) = rim[i - 1], rim[i]
+            if (a - a0) % 360 <= (a1 - a0) % 360 and l0 != l1:
+                return a0 - 2 if (a - a0) % 360 < (a1 - a) % 360 else a1 + 2
+        return a
+
+    def holds(self, p):
+        """The limb of the rim nearest to a point: teeth go with the gum they're in."""
+        return min(self.rim, key=lambda r: length(sub(r[1], p)))[2]
 
     def inside(self, x, y, back=0.0):
         """A point in the opening: x, y from -1 to 1."""
         up = math.degrees(math.acos(max(-1, min(1, x))))
         q = lerp(self.edge(-up), self.edge(up), (y + 1) / 2)
         return [q[0], q[1], q[2] - back]
+
+
+class Stain:
+    """Skin gone dark: an ellipse of it as seen from a frame, or (r) all of it that near to a point. Of some limbs, or
+    whatever is there."""
+
+    def __init__(self, shape, col, k, soft, r=None, window=0.45, limbs=None):
+        self.shape, self.col, self.k, self.soft, self.r, self.window, self.limbs = shape, col, k, soft, r, window, limbs
+
+    def at(self, p, n, limb):
+        """How dark it is at a point of the skin that faces n."""
+        if self.limbs and limb not in self.limbs:
+            return 0.0
+        fr = self.shape.fr
+        q = fr.to(p)
+        d = length(sub(q, self.shape.at)) / self.r if self.r else math.hypot(*self.shape.norm(q))
+        if d >= 1 + self.soft:
+            return 0.0
+        k = self.k * smooth((1 + self.soft - d) / self.soft)
+        if not self.r:  # only what's on the side it's seen from
+            k *= smooth((dot(n, fr.f) + 0.2) / 0.4) * smooth((q[2] - self.shape.at[2] + self.window) / 0.15)
+        return k
 
 
 class Model:
@@ -134,7 +189,10 @@ class Model:
         self.seg = dict(seg or {})
         self.touched = set()
         self.face_yaw = face
-        self.pits, self.painted = [], {}
+        self.pits, self.painted, self.stains, self.glows = [], {}, [], []
+        self.stamp = 0  # counts the times its skin has changed
+        self.joined = False  # to its head, by a neck of ours
+        self.scraps = []  # the triangles that were cut
         self.weld()
         self.find_head(head, eyes, mouth, size, at, also)
         self.find_body(torso, arms)
@@ -323,6 +381,7 @@ class Model:
             chains = [[self.base + k - 1 for k in c] for c in arms]
         self.arms = chains
         self.hands = [c[-1] if len(c) < 3 else c[2] for c in chains]
+        self.body = set(self.limbs) - self.skull - {k for c in chains for i in c for k in o.under(i)}
         if vs:
             lo, hi = min(p[1] for p in vs), max(p[1] for p in vs)
             c = [sum(p[k] for p in vs) / len(vs) for k in range(3)]
@@ -332,9 +391,18 @@ class Model:
             self.bd = Frame(self, [c[0], (lo + hi) / 2, c[2]], hd.r, hd.u, hd.f, max(hi - lo, 1.0), {self.torso})
         else:
             self.bd = self.hd
+        # The same place, and whatever is over it: her skirts may be another limb's
+        self.all = Frame(self, self.bd.c, self.bd.r, self.bd.u, self.bd.f, self.bd.h, self.body or self.bd.limbs)
 
     def limb(self, n):
         return self.base + n - 1
+
+    def on(self, *n, yaw=0, pitch=0):
+        """Those limbs, by number, to sculpt by themselves: from the middle of them, in head units."""
+        limbs = {self.limb(i) for i in n}
+        vs = [v.p for v in self.o.verts(limbs)]
+        c = [(min(p[k] for p in vs) + max(p[k] for p in vs)) / 2 for k in range(3)]
+        return Frame(self, c, self.bd.r, self.bd.u, self.bd.f, self.hd.h, limbs).view(yaw, pitch)
 
     def on_tri(self, g, t, blobs):
         """Where on that triangle the texels are drawn, if they are."""
@@ -359,6 +427,7 @@ class Model:
     def move(self, fn, fr=None, limbs=None, joints=True):
         """Every point p of those limbs goes to fn(p), in the frame's units. What they share with others follows."""
         fr = fr or self.hd
+        self.stamp += 1
         limbs = fr.limbs if limbs is None else set(limbs)
         at, mine = {}, set()
         for v in self.o.verts(set(self.limbs)):
@@ -417,12 +486,35 @@ class Model:
             return [q[0], y0 + (q[1] - y0) * (1 + (k - 1) * w), q[2] + fwd * w * (y0 - q[1])]
         self.move(fn)
 
-    def squeeze(self, k, y0=-9, y1=9, soft=0.15, z=1.0):
+    def squeeze(self, k, y0=-9, y1=9, soft=0.15, z=1.0, fr=None):
         """Narrower (or wider) between two heights."""
         def fn(q):
             w = smooth((q[1] - y0) / soft + 1) * smooth((y1 - q[1]) / soft + 1)
             return [q[0] * (1 + (k - 1) * w), q[1], q[2] * (1 + (z - 1) * w)]
-        self.move(fn)
+        self.move(fn, fr)
+
+    def waste(self, k=0.7, y=-0.2, tall=0.45, z=None):
+        """Its middle starved to k of what it was (or, above 1, bloated)."""
+        def fn(q):
+            w = bump(abs(q[1] - y) / tall)
+            return [q[0] * (1 + (k - 1) * w), q[1], q[2] * (1 + ((z or k) - 1) * w)]
+        self.move(fn, self.all)
+
+    def hunch(self, k=0.25, y=0.35, wide=0.6):
+        """Its back humped."""
+        self.slide((0, y), (wide, 0.5, 0.8), (0, 0.4 * k, k), self.all.view(180))
+
+    def belly(self, k=0.25, y=-0.3, wide=0.5, tall=0.45):
+        """Its belly out in front of it."""
+        self.slide((0, y), (wide, tall, 0.6), (0, -0.2 * k, k), self.all)
+
+    def gaunt(self, k=0.07, y=-0.18, dark=0.4):
+        """The flesh gone from under its cheekbones."""
+        for s in (-1, 1):
+            far = next((x / 50 for x in range(30, 4, -1) if self.hd.hit(s * x / 50, y)), 0.3)
+            self.slide((s * 0.72 * far, y), (0.55 * far, 0.17, 0.3), (-s * k, 0.0, -k))
+            if dark:
+                self.stain((s * 0.66 * far, y), 0.3 * far, 0.1, (26, 12, 16), dark, soft=1.0)
 
     def swirl(self, at, r, deg):
         """The face turned like water going down a drain."""
@@ -478,6 +570,7 @@ class Model:
                 new.setdefault(id(g), (g, []))[1].extend(split(t, mids))
             for g, ts in new.values():
                 g.tris = ts
+            self.stamp += 1
 
     # ---- painting ----------------------------------------------------------------------------------------------------
     def eye_frames(self):
@@ -532,182 +625,226 @@ class Model:
             t.dirty = True
 
     # ---- cutting and setting in --------------------------------------------------------------------------------------
-    def paint(self, limb):
-        """The part of a limb's mesh in plain colours: unlit, so as bright at night."""
-        mesh = next((m for m in self.meshes({limb})), None)
-        if mesh is None:
-            mesh = next(self.meshes({self.head}))
-        if id(mesh) not in self.painted:
-            lit = mesh.groups[0].lit
-            g = Group(["gsDPPipeSync()", "gsDPSetCombineLERP(0, 0, 0, SHADE, 0, 0, 0, 1, 0, 0, 0, SHADE, 0, 0, 0, 1)",
-                       "gsDPSetRenderMode(G_RM_FOG_SHADE_A, G_RM_AA_ZB_OPA_SURF2)",
-                       "gsSPClearGeometryMode(G_CULL_BACK | G_LIGHTING | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR)"],
-                      (None, (32, 32), ("", ""), False, False))
-            g.paint = True
+    def paint(self, limb, lit=None, far=False):
+        """The part of a limb's mesh in plain colours, on its points: unlit, so as bright at night. Or lit, in one. far:
+        only drawn from far off."""
+        mesh = next((m for m in self.meshes({limb}) if m.main), None) or next(self.meshes({self.head}))
+        lit = tuple(int(x) for x in lit) if lit else None
+        mine = self.painted.setdefault(id(mesh), {})
+        if (lit, far) not in mine:
+            first = mesh.groups[0]
+            how = ["gsDPSetCombineLERP(PRIMITIVE, 0, SHADE, 0, 0, 0, 0, 1, 0, 0, 0, COMBINED, 0, 0, 0, 1)",
+                   "gsDPSetPrimColor(0, 0, %d, %d, %d, 255)" % lit, "gsSPSetGeometryMode(G_LIGHTING)"] if lit else [
+                   "gsDPSetCombineLERP(0, 0, 0, SHADE, 0, 0, 0, 1, 0, 0, 0, SHADE, 0, 0, 0, 1)",
+                   "gsSPClearGeometryMode(G_LIGHTING)"]
+            g = Group(["gsDPPipeSync()"] + how + [
+                "gsDPSetRenderMode(G_RM_FOG_SHADE_A, G_RM_AA_ZB_OPA_SURF2)",
+                "gsSPClearGeometryMode(G_CULL_BACK | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR)"],
+                (None, (32, 32), ("", ""), bool(lit), False))
+            g.paint, g.far = True, far
+            if not mine:
+                first.cmds = ["gsDPPipeSync()", "gsSPSetGeometryMode(G_CULL_BACK%s)" % (
+                    " | G_LIGHTING" if first.lit else "")] + first.cmds
             mesh.groups.insert(0, g)
-            mesh.groups[1].cmds = ["gsDPPipeSync()", "gsSPSetGeometryMode(G_CULL_BACK%s)" % (
-                " | G_LIGHTING" if lit else "")] + mesh.groups[1].cmds
-            self.painted[id(mesh)] = g
-        return self.painted[id(mesh)]
+            mine[lit, far] = g
+        return mine[lit, far]
+
+    def most(self, hit, of=()):
+        """The limb that has the most of a place; one of those, if any of them has a part in it."""
+        w = {}
+        for k, v in zip(hit[3], hit[2]):
+            w[v.limb] = w.get(v.limb, 0) + k + (9 if v.limb in of and k > 0.02 else 0)
+        return max(w, key=w.get)
+
+    def peg(self, hit):
+        """The limb for something to hold to at a place on the skin. Where the skin only stretches from one limb to
+        another it gets a point of its own there, on the same limb, so that the two can't part."""
+        _, g, t, w = hit
+        limb = self.most(hit)
+        if any(v.limb != limb for v in t):
+            w = [max(0.06, x) for x in w]
+            v = blend(t, [x / sum(w) for x in w])
+            v.limb = limb
+            i = next(i for i, x in enumerate(g.tris) if x is t)
+            g.tris[i:i + 1] = [[t[k].copy(), t[(k + 1) % 3].copy(), v.copy()] for k in range(3)]
+            self.stamp += 1
+        return limb
 
     def holds(self, fr, q):
         """The limb whose flesh is at that place, for what is stuck there to move with."""
         hit = fr.hit(q[0], q[1])
         if hit and (len(q) < 3 or abs(hit[0] - q[2]) < 0.3):
-            return max(zip(hit[3], hit[2]), key=lambda x: x[0])[1].limb
-        return self.head if fr.limbs & self.skull else min(fr.limbs)
+            return self.peg(hit)
+        if fr.limbs & self.skull:
+            return self.head
+        p = fr.out(q if len(q) > 2 else [*q, 0.0])
+        return min(((length(sub(v.p, p)), v.limb) for v in self.o.verts(fr.limbs)), default=(0, min(fr.limbs)))[1]
 
-    def dot(self, p, c, limb):
-        return Vert(limb, list(p), [0, 0], [0, 1, 0], [c[0], c[1], c[2], 255], True)
+    def dot(self, p, c, limb, keep=True):
+        """A corner of something in plain colours. keep=ALWAYS: finer() leaves it alone."""
+        return Vert(limb, list(p), [0, 0], [0, 1, 0], [c[0], c[1], c[2], 255], keep)
 
     def pit(self, at, rx, ry=None, turn=0, bend=0.0, depth=0.2, sides=9, rim=BLOOD, deep=BLACK, fr=None, taper=0.75,
-            window=0.45):
-        """A hole cut in the flesh, rx by ry, going in `depth`. bend lifts its ends (a smile) or drops them."""
+            window=0.45, lip=1.0, sore=0.8):
+        """A hole cut in the flesh, rx by ry, going in `depth`. bend lifts its ends (a smile) or drops them. lip: how
+        far its edge is swollen; sore: how dark the skin is round it."""
         fr = fr or self.hd
         ry = ry or rx
         at = fr.surface(at)
-        limb = self.holds(fr, at[:2])
-        if bend:
-            self.refine(at, 1.1 * rx, 0.5 * rx, fr, 2)
-        hole = Pit(fr, at, rx, ry, turn, bend, [])
-        lim = math.cos(math.pi / sides)
-        planes = [(math.cos(2 * math.pi * (i + 0.5) / sides), math.sin(2 * math.pi * (i + 0.5) / sides))
-                  for i in range(sides)]
-        gone = []
+        hole = Pit(fr, at, rx, ry, turn, bend)
+        sides += 2 * (abs(bend) > 0.4 * ry)
+        level = sorted(hit[0] for hit in (fr.hit(*hole.place(45 * i, 0.55)) for i in range(8)) if hit)
+        floor = min([at[2], *level[len(level) // 2:][:1]]) - window  # (its middle can be on the tip of a nose)
+        swell = lip * max(0.008, min(0.026, 0.2 * min(rx, ry)))
+        mine = fr.limbs if fr.limbs & self.skull else ()  # a mouth goes with its head, not the neck under it
+        rings = []
+        for i in range(sides):  # where its edge lies on the skin, and what holds it there
+            a = 360 * (i + 0.5) / sides
+            for k in (1, 0.93, 0.86, 0.78, 0.68, 0.55, 0.4, 0.25):
+                x, y = hole.place(a, k)
+                hit = fr.hit(x, y)
+                if hit and hit[0] > floor:
+                    break
+            else:
+                continue
+            o = unit(sub([*hole.place(a, k + 0.1), 0], [x, y, 0]))
+            p, limb = [x, y, hit[0]], self.most(hit, mine)
+            out = fr.hit(x + o[0] * swell, y + o[1] * swell)
+            foot = [x + o[0] * swell, y + o[1] * swell, out[0] if out and abs(out[0] - hit[0]) < 0.1 else hit[0] - swell]
+            rings.append((a, p, limb, o, foot))
+        if len(rings) < 3:
+            return None
+        mid = fr.hit(at[0], at[1])
+        limb = self.most(mid, mine) if mid else rings[0][2]
+        held = [r[2] for r in rings]
+        hole.limb, hole.depth = limb if limb in held else max(set(held), key=held.count), depth
+        shape = [hole.place(360 * (i + 0.503) / sides, 1.0001) for i in range(sides)]
         for m in self.meshes(fr.limbs):
-            cut = gone if m.main else []
             for g in m.groups:
                 if g.paint:
                     continue
                 keep = []
                 for t in g.tris:
                     qs = [fr.to(v.p) for v in t]
-                    ws = [hole.norm(q) for q in qs]
-                    face = ((qs[1][0] - qs[0][0]) * (qs[2][1] - qs[0][1]) - (qs[2][0] - qs[0][0]) * (qs[1][1] - qs[0][1]))
-                    if face <= 0 and min(q[2] for q in qs) > at[2] - 0.3 and math.hypot(
-                            *(sum(w[i] for w in ws) / 3 for i in (0, 1))) < 0.9:  # the underside of what goes: a nose's, say
-                        continue
-                    if face <= 0 or max(q[2] for q in qs) < at[2] - window or any(
-                            all(w[0] * a + w[1] * b > lim for w in ws) for a, b in planes) or not reaches(ws):
+                    if max(q[2] for q in qs) < floor:
                         keep.append(t)
                         continue
-                    poly, left = list(zip(t, ws)), []
-                    for a, b in planes:
-                        side = [w[0] * a + w[1] * b - lim for _, w in poly]
-                        side = [0.0 if abs(s) < 0.03 else s for s in side]
-                        ins, outs = [], []
-                        for i in range(len(poly)):
-                            (v0, w0), s0 = poly[i], side[i]
-                            (v1, w1), s1 = poly[(i + 1) % len(poly)], side[(i + 1) % len(poly)]
-                            if s0 <= 0:
-                                ins.append((v0, w0))
-                            if s0 >= 0:
-                                outs.append((v0, w0))
-                            if s0 * s1 < 0:
-                                k = s0 / (s0 - s1)
-                                x = (mix(v0, v1, k), [w0[0] + (w1[0] - w0[0]) * k, w0[1] + (w1[1] - w0[1]) * k])
-                                ins.append(x)
-                                outs.append(x)
-                        if any(s > 0 for s in side):
-                            left += fan([v for v, _ in outs])
-                        if not any(s < 0 for s in side):
-                            ins = []
-                        poly = ins
-                        if len(poly) < 3:
-                            break
-                    zs = [fr.to(v.p)[2] for v, _ in poly]
-                    if len(poly) >= 3 and sum(zs) / len(zs) < at[2] - window:  # the far side of the head
-                        keep.append(t)
+                    if (qs[1][0] - qs[0][0]) * (qs[2][1] - qs[0][1]) <= (qs[2][0] - qs[0][0]) * (qs[1][1] - qs[0][1]):
+                        # facing away: it stays, but for the underside of what goes (a nose's, say)
+                        if min(q[2] for q in qs) <= at[2] - 0.3 or math.hypot(*(sum(
+                                hole.norm(q)[i] for q in qs) / 3 for i in (0, 1))) >= 0.9:
+                            keep.append(t)
                         continue
-                    keep += left
-                    if len(poly) >= 3:
-                        cut += fan([v for v, _ in poly])
+                    left = bore(qs, shape)
+                    if left is None or sum(q[2] for q in left[1]) / len(left[1]) < floor:
+                        keep.append(t)  # (missed, or on the far side of the head)
+                        continue
+                    for loop in left[0]:
+                        vs = [blend(t, weights(qs, q)) for q in loop]
+                        new = [[vs[i].copy() for i in e] for e in ears(loop) if length(cross(
+                            sub(vs[e[1]].p, vs[e[0]].p), sub(vs[e[2]].p, vs[e[0]].p))) > 1.0]
+                        keep += new
+                        self.scraps += new
                 g.tris = keep
-        edges = {}
-        for t in gone:
-            for i in range(3):
-                a, b = t[i], t[(i + 1) % 3]
-                k = frozenset((key(a.p), key(b.p)))
-                if len(k) == 2:
-                    edges.setdefault(k, []).append((a, b))
-        edges = [e[0] for e in edges.values() if len(e) == 1]
-        if not edges:
-            return None
-        pts = [a.p for a, _ in edges] + [b.p for _, b in edges]
-        c = mul([sum(p[i] for p in pts) for i in range(3)], 1 / len(pts))
-        back = mul(fr.f, -depth * fr.h)
-        if all(limb != v.limb for e in edges for v in e):
-            limb = edges[0][0].limb
-        g = self.paint(limb)
-        mid = lerp(rim, deep, 0.7)
-        for a, b in edges:
-            la, lb = a.limb, b.limb
-            a1, b1 = (add(lerp(c, add(p.p, mul(fr.f, dot(sub(c, p.p), fr.f))), taper), mul(back, 0.6)) for p in (a, b))
-            ra, rb = self.dot(a.p, rim, la), self.dot(b.p, rim, lb)
-            ia, ib = self.dot(a1, mid, la), self.dot(b1, mid, lb)
-            g.tris += [[ra, rb, ib], [ra, ib, ia], [ia, ib, self.dot(add(c, back), deep, limb)]]
-        hole = Pit(fr, at, rx, ry, turn, bend, pts)
-        hole.limb, hole.depth = limb, depth
+        self.stamp += 1
+        # Its edge turned out like a lip, then in, and what's at the bottom
+        g = self.paint(hole.limb)
+        c = mul([sum(r[1][i] for r in rings) for i in range(3)], 1 / len(rings))
+        end = self.dot(fr.out([c[0], c[1], c[2] - depth]), deep, hole.limb, END)
+        raw = (142, 44, 40) if rim == BLOOD else mul(rim, 1.25)
+        walls = []
+        for a, p, limb, o, foot in rings:
+            k = self.rnd.uniform(0.75, 1.15)
+            inner = [p[0] - o[0] * 0.7 * swell, p[1] - o[1] * 0.7 * swell, p[2] - 0.6 * swell]
+            back = lerp([c[0], c[1], p[2]], p, taper)
+            wall = [([foot[0], foot[1], foot[2] - 0.3 * swell], lerp(rim, BLACK, 0.45)),
+                    ([p[0], p[1], p[2] + 0.75 * swell], mul(raw, k))] if lip else []
+            wall += [(inner if lip else [p[0], p[1], p[2] + 0.004], rim), ([*back[:2], p[2] - 0.6 * depth], lerp(rim, deep, 0.7))]
+            walls.append([self.dot(fr.out(q), x, limb, LIP) for q, x in wall])
+            walls[-1][0].keep, walls[-1][-1].keep = EDGE, BACK
+            hole.rim.append((a, inner if lip else p, limb))
+        for u, w in zip(walls, walls[1:] + walls[:1]):
+            for i in range(len(u) - 1):
+                g.tris += [[u[i], w[i], w[i + 1]], [u[i], w[i + 1], u[i + 1]]]
+            g.tris.append([u[-1], w[-1], end])
+        if sore:
+            self.stains.append(Stain(Pit(fr, at, rx, ry, turn, bend), mul(rim, 0.45), sore, 0.75, window=window))
         self.pits.append(hole)
         return hole
+
+    def stain(self, at, rx, ry=None, col=(44, 4, 8), k=0.75, fr=None, turn=0, bend=0.0, soft=0.8, window=0.45):
+        """Skin gone dark: blood, a bruise, rot, the shadow of a sunken eye. Done last, on the skin's own points."""
+        fr = fr or self.hd
+        self.stains.append(Stain(Pit(fr, fr.surface(at), rx, ry or rx, turn, bend), col, k, soft, window=window,
+                                 limbs=None if fr.limbs & self.skull else fr.limbs))  # its clothes, not its chin
+
+    def root(self, q, r, fr, col=(40, 6, 8), k=0.8):
+        """The skin sore where something comes out of it."""
+        self.stains.append(Stain(Pit(fr, q, r, r), col, k, 1.2, r))
 
     def sockets(self, r=0.13, ry=None, depth=0.22, glow=None, turn=0, gs=0.012, **kw):
         """Its eyes taken out. glow: a point of light left in the dark."""
         out = []
         self.stare("blank")
         for i, e in enumerate(self.eyes):
-            p = self.pit(e[:2], r, ry, turn if i else -turn, depth=depth, **kw)
+            p = self.pit(e[:2], r, ry, turn if i else -turn, depth=depth, **{"sore": 0.6, **kw})
             out.append(p)
+            self.stain(e[:2], r * 1.25, (ry or r) * 1.3, (14, 4, 8), 0.5, soft=0.6)
             if glow and p:
-                self.spark([e[0], e[1], e[2] - depth * 0.45], gs, glow)
+                self.spark([e[0], e[1], e[2] - depth * 0.45], gs, glow, limb=p.limb)
         return out
 
-    def spark(self, q, r, c, fr=None, limb=None):
+    def spark(self, q, r, c, fr=None, limb=None, halo=3.6, corners=((-1, 0), (0, -1), (1, 0), (0, 1))):
         """A small thing that shines."""
         fr = fr or self.hd
         limb = self.head if limb is None else limb
-        ps = [fr.out([q[0] + r * a, q[1] + r * b, q[2]]) for a, b in ((-1, 0), (0, -1), (1, 0), (0, 1))]
-        ps = [self.dot(p, c, limb) for p in ps]
+        ps = [fr.out([q[0] + r * a, q[1] + r * b, q[2]]) for a, b in corners]
+        ps = [self.dot(p, c, limb, ALWAYS) for p in ps]
         self.paint(limb).tris += [[ps[0], ps[1], ps[2]], [ps[0], ps[2], ps[3]]]
+        if halo:  # and the air round it
+            self.glows.append((fr, q, r * halo, c, limb))
 
     def fangs(self, hole, n=9, long=0.09, wide=0.022, col=TEETH, rough=0.5, arc=(0, 360), fwd=0.02, tip=None):
         """Needles all round a hole (or only over an arc of it), pointing in."""
         if not hole:
             return
         fr = hole.fr
-        g = self.paint(hole.limb)
         for i in range(n):
-            a = arc[0] + (arc[1] - arc[0]) * (i + 0.5) / n
+            a = hole.firm(arc[0] + (arc[1] - arc[0]) * (i + 0.5) / n)
             p, q = hole.edge(a - 1), hole.edge(a + 1)
             t = unit(sub(q, p))
             p = lerp(p, q, 0.5)
+            limb = hole.holds(p)
             mid = hole.inside(0, 0)
             d = unit([mid[0] - p[0], mid[1] - p[1], 0.0])
             k = long * (1 + rough * self.rnd.uniform(-1, 1))
             b0, b1 = add(p, mul(t, -wide)), add(p, mul(t, wide))
             end = add(add(p, mul(d, k)), [0, 0, fwd])
             root = add(p, [0, 0, -2 * wide])
-            vs = [self.dot(fr.out(x), c, hole.limb) for x, c in ((b0, lerp(col, FLESH, 0.4)), (b1, col), (end, tip or col),
-                                                                (root, lerp(col, BLACK, 0.5)))]
-            g.tris += [[vs[0], vs[1], vs[2]], [vs[1], vs[3], vs[2]], [vs[3], vs[0], vs[2]]]
+            vs = [self.dot(fr.out(x), c, limb) for x, c in ((b0, lerp(col, FLESH, 0.4)), (b1, col), (end, tip or col),
+                                                           (root, lerp(col, BLACK, 0.5)))]
+            self.paint(limb).tris += [[vs[0], vs[1], vs[2]], [vs[1], vs[3], vs[2]], [vs[3], vs[0], vs[2]]]
 
     def grin(self, hole, n=8, back=0.03, gap=0.12, meet=0.0, col=TEETH, rough=0.12, rows=(1, -1), gum=(92, 24, 26)):
         """Two rows of people's teeth in a hole. meet: how far apart they are held."""
         if not hole:
             return
-        g = self.paint(hole.limb)
         for s in rows:
             for i in range(n):
                 x0, x1 = -0.94 + 1.88 * (i + gap / 2) / n, -0.94 + 1.88 * (i + 1 - gap / 2) / n
                 e = meet + rough * self.rnd.random()
                 c = lerp(col, (120, 96, 50), self.rnd.random() * 0.45)
-                q = [hole.inside(x0, s, back), hole.inside(x1, s, back), hole.inside(x1 * 0.97, s * e, back),
-                     hole.inside(x0 * 0.97, s * e, back)]
-                v = [self.dot(hole.fr.out(p), k, hole.limb) for p, k in zip(q, (gum, gum, c, c))]
-                g.tris += [[v[0], v[1], v[2]], [v[0], v[2], v[3]]]
+                a, b = hole.inside(x0, s, back), hole.inside(x1, s, back)
+                limb = hole.holds(lerp(a, b, 0.5))
+                k = 0.22 * length(sub(a, b))  # how round its front is
+                v = [[self.dot(hole.fr.out([p[0], p[1], p[2] + z]), x, limb) for p in ps] for ps, x, z in (
+                    ((a, b), gum, 0), ((hole.inside(x0, s * (e + 0.72 * (1 - e)), back), hole.inside(
+                        x1, s * (e + 0.72 * (1 - e)), back)), c, k),
+                    ((hole.inside(x0 * 0.97, s * e, back), hole.inside(x1 * 0.97, s * e, back)), mul(c, 0.72), 0.3 * k))]
+                self.paint(limb).tris += [[v[j][0], v[j + x][1 - x], v[j + 1][1]] for j in (0, 1) for x in (0, 1)]
 
     def eyeball(self, at, r=0.09, look=(0, 0), iris=(60, 70, 80), pupil=0.35, iris_r=0.45, white=WHITE, vein=(120, 20, 20),
-                out=0.35, fr=None, limb=None, seg=7):
+                out=0.35, fr=None, limb=None, seg=7, sore=0.8):
         """An eye without its lids, sticking out by `out` of its radius. look: where it is turned, in degrees."""
         fr = fr or self.hd
         q = fr.surface(at)
@@ -718,22 +855,42 @@ class Model:
         x = unit(cross([0, 1.0, 0], f))
         y = cross(f, x)
 
-        def ring(pol, col, k=1.0):
-            s, d = math.sin(math.radians(pol)) * r * k, math.cos(math.radians(pol)) * r * k
-            return [self.dot(fr.out(add(add(c, mul(f, d)), add(mul(x, s * math.cos(a)), mul(y, s * math.sin(a))))), col, limb)
-                    for a in (2 * math.pi * i / seg for i in range(seg))]
-        rings = [ring(105, lerp(vein, BLACK, 0.5)), ring(66, lerp(white, vein, 0.35)), ring(30, white)]
-        for a, b in zip(rings, rings[1:]):
+        def ring(pol, cols, k=1.0):
+            s, d = math.sin(math.radians(pol)), math.cos(math.radians(pol))
+            ps = []
+            for i in range(seg):
+                a = 2 * math.pi * i / seg
+                n = add(mul(f, d), add(mul(x, s * math.cos(a)), mul(y, s * math.sin(a))))
+                ps.append(self.dot(fr.out(add(c, mul(n, r * k))), mul(cols[i % len(cols)], 0.82 + 0.18 * n[1]), limb,
+                                   ALWAYS if r > 0.09 else True))
+            return ps
+
+        def band(a, b):
             for i in range(seg):
                 j = (i + 1) % seg
-                g.tris += [[a[i], a[j], b[j]], [a[i], b[j], b[i]]]
+                g.tris.extend([[a[i], a[j], b[j]], [a[i], b[j], b[i]]])
         disc = math.degrees(math.asin(min(0.95, iris_r)))
-        for pol, col, k in ((disc, iris, 1.03 + 0.14 * iris_r), (disc * pupil, (2, 2, 2), 1.06 + 0.14 * iris_r)):
-            if pol > 0:
-                e = ring(pol, col, k)
-                g.tris += [[e[0], e[i], e[i + 1]] for i in range(1, seg - 1)]
-        if disc < 28:
-            g.tris += [[rings[2][0], rings[2][i], rings[2][i + 1]] for i in range(1, seg - 1)]
+        far = max(min(105, 24 + math.degrees(math.acos(max(-1, 1 - out)))), disc + 25)
+        rings = [ring(far, [lerp(vein, BLACK, 0.5)])]
+        if r > 0.065:  # bloodshot
+            rings.append(ring((far + disc) / 2, [lerp(white, vein, 0.12), lerp(white, vein, 0.55)]))
+        rings.append(ring(disc, [white]))
+        for a, b in zip(rings, rings[1:]):
+            band(a, b)
+        # The iris darkest at its edge, with the light on it
+        e = ring(disc, [mul(iris, 0.4)], 1.02)
+        i = ring(disc * max(pupil, 0.12), [lerp(iris, WHITE, 0.18) if pupil else iris], 1.05 + 0.12 * iris_r)
+        band(e, i)
+        e = ring(disc * max(pupil, 0.12), [(2, 2, 2) if pupil else iris], 1.06 + 0.12 * iris_r)
+        g.tris += [[e[0], e[k], e[k + 1]] for k in range(1, seg - 1)]
+        if pupil:
+            n = unit(add(f, add(mul(x, -0.3 * iris_r - 0.1), mul(y, 0.45 * iris_r + 0.1))))
+            n = add(c, mul(n, r * (1.1 + 0.12 * iris_r)))
+            k = r * (0.09 + 0.12 * iris_r)
+            g.tris.append([self.dot(fr.out(add(n, add(mul(x, k * u), mul(y, k * w)))), (255, 255, 255), limb)
+                           for u, w in ((-1, 0.2), (0.5, -0.9), (0.7, 0.9))])
+        if sore and q[2] == fr.surface(at[:2])[2]:
+            self.stains.append(Stain(Pit(fr, q, r * 0.95, r * 0.95), lerp(vein, BLACK, 0.72), sore, 0.9))
 
     def skin(self, at=(0.2, -0.18), fr=None):
         """What its flesh is drawn with there."""
@@ -746,17 +903,21 @@ class Model:
                 v.uv = [sum(t[i].uv[k] * w[i] for i in range(3)) for k in (0, 1)]
                 return g, v
         m = next(self.meshes(fr.limbs))
-        g = next(g for g in m.groups if g.tris)
+        g = next(g for g in m.groups if g.tris and not g.paint)
         return g, g.tris[0][0].copy()
 
-    def horn(self, pts, radii, col=None, skin=None, limbs=None, fr=None, n=4, cols=None, flat=1.0):
+    def horn(self, pts, radii, col=None, skin=None, limbs=None, fr=None, n=4, cols=None, flat=1.0, sore=0.8):
         """A tube through points: a finger, a tongue, a neck, a horn. In a colour, or the skin of somewhere on it."""
         fr = fr or self.hd
         limbs = limbs or [self.holds(fr, pts[0])] * len(pts)
-        if col or cols:
-            g, v0 = self.paint(limbs[0]), None
+        lit, v0 = None, None
+        if cols or col and max(col) < 90:
+            g = self.paint(limbs[0])
+        elif col:  # bone and the like takes the light it's in
+            lit, g = col, self.paint(limbs[0], col)
         else:
             g, v0 = skin or self.skin()
+            self.stamp += 1
         rings = []
         for i, p in enumerate(pts):
             d = unit(sub(pts[min(i + 1, len(pts) - 1)], pts[max(i - 1, 0)]))
@@ -765,13 +926,14 @@ class Model:
             ring = []
             for k in range(n if radii[i] > 0 else 1):
                 a = 2 * math.pi * (k + 0.5) / n
-                nrm = add(mul(x, math.cos(a)), mul(y, math.sin(a)))
+                nrm = add(mul(x, math.cos(a)), mul(y, math.sin(a))) if radii[i] > 0 else d
                 q = fr.out(add(p, add(mul(x, math.cos(a) * radii[i]), mul(y, math.sin(a) * radii[i] * flat))))
-                if v0 is None:
+                if v0 is None and not lit:
                     c = cols[i] if cols else col
                     ring.append(self.dot(q, mul(c, 0.72 + 0.28 * max(-1, nrm[1] * 0.6 + nrm[2] * 0.6)), limbs[i]))
                 else:
-                    ring.append(Vert(limbs[i], q, list(v0.uv), unit(fr.dir(nrm)), list(v0.c), True))
+                    ring.append(Vert(limbs[i], q, list(v0.uv) if v0 else [0, 0], unit(fr.dir(nrm)),
+                                     list(v0.c) if v0 else [0, 0, 0, 255], True))
             rings.append(ring)
         for a, b in zip(rings, rings[1:]):
             for k in range(n):
@@ -787,6 +949,8 @@ class Model:
                 nn = cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p))
                 if dot(nn, add(add(t[0].n, t[1].n), t[2].n)) < 0:
                     t[1], t[2] = t[2], t[1]
+        if sore:
+            self.root(pts[0], 1.4 * radii[0] + 0.03, fr, k=sore)
 
     def tongue(self, hole, long=0.35, wide=0.05, col=(120, 30, 40), curl=0.0, fwd=0.12):
         """Out of a mouth and down."""
@@ -795,36 +959,68 @@ class Model:
             b = hole.inside(0, -0.6)
             pts = [a, add(b, [0, 0, fwd * 0.5]), add(b, [curl * 0.4, -long * 0.5, fwd]), add(b, [curl, -long, fwd * 0.8])]
             self.horn(pts, [wide, wide, wide * 0.9, 0], cols=[mul(col, 0.4), col, col, mul(col, 0.7)], fr=hole.fr, n=4,
-                      flat=0.45, limbs=[hole.limb] * 4)
+                      flat=0.45, limbs=[hole.holds(b)] * 4, sore=0)
 
-    def thread(self, pts, wide=0.008, col=(18, 6, 6), fr=None, lift=0.012, limb=None):
-        """A line laid on the skin: a stitch, a crack, a strand."""
+    def thread(self, pts, wide=0.008, col=(18, 6, 6), fr=None, lift=0.01, ends=(1.0, 1.0)):
+        """A line on the skin: a stitch, a crack, a vein. It goes where the skin goes, each bit of it held by what it's
+        lying on, and stops where the skin does. ends: how wide it is there."""
         fr = fr or self.hd
-        limb = limb if limb is not None else self.holds(fr, pts[0])
-        ps = []
-        for p in pts:
-            if len(p) < 3 and not fr.hit(p[0], p[1]):
+        way = []
+        for a, b in zip(pts, pts[1:]):
+            n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 0.055))
+            way += [[a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n] for i in range(n)]
+        line = []
+        for x, y in way + [pts[-1][:2]]:
+            hit = fr.hit(x, y)
+            if hit and line and (abs(hit[0] - line[-1][0][2]) > 0.1 or not {v.limb for v in hit[2]} & {
+                    v.limb for v in line[-1][2][2]}):
+                break  # it's another bit of it: a lip and the chin under it
+            if hit:
+                a, b, c = (fr.to(v.p) for v in hit[2])
+                line.append(([x, y, hit[0]], unit(cross(sub(b, a), sub(c, a))), hit))
+            elif line:
                 break  # it's run off the edge
-            ps.append(add(fr.surface(p), [0, 0, lift]))
-        g = self.paint(limb)
-        for a, b in zip(ps, ps[1:]):
-            d = unit([b[0] - a[0], b[1] - a[1], 0.0])
-            s = [-d[1] * wide, d[0] * wide, 0.0]
-            v = [self.dot(fr.out(p), col, limb) for p in (add(a, s), sub(a, s), sub(b, s), add(b, s))]
-            g.tris += [[v[0], v[1], v[2]], [v[0], v[2], v[3]]]
+        if len(line) < 2:
+            return
+        keep = [0, len(line) - 1]  # only the points it can't do without
+        todo = [(0, len(line) - 1)]
+        while todo:
+            i, j = todo.pop()
+            p, d = line[i][0], sub(line[j][0], line[i][0])
+            limb = self.most(line[i][2])
+            off = [(length(sub(sub(line[k][0], p), mul(d, dot(sub(line[k][0], p), d) / max(dot(d, d), 1e-9)))) +
+                    (self.most(line[k][2]) != limb), k) for k in range(i + 1, j)]
+            if off and max(off)[0] > 0.006:
+                k = max(off)[1]
+                keep.append(k)
+                todo += [(i, k), (k, j)]
+        line = [line[k] for k in sorted(set(keep))]
+        rows = []
+        for i, (p, n, hit) in enumerate(line):
+            limb = self.peg(fr.hit(*p[:2]) or hit)
+            d = unit(sub(line[min(i + 1, len(line) - 1)][0], line[max(i - 1, 0)][0]))
+            s = mul(unit(cross(n, d)), wide * (ends[0] + (ends[1] - ends[0]) * i / (len(line) - 1)))
+            p = add(p, mul(n, lift))
+            rows.append([self.dot(fr.out(q), col, limb) for q in (add(p, s), sub(p, s))])
+        for a, b in zip(rows, rows[1:]):
+            self.paint(a[0].limb).tris += [[a[0], a[1], b[1]], [a[0], b[1], b[0]]]
 
     def stitch(self, a, b, n=6, tall=0.05, wide=0.008, col=(18, 6, 6), fr=None):
         """A seam from a to b, sewn across."""
-        self.thread([[a[0] + (b[0] - a[0]) * i / 4, a[1] + (b[1] - a[1]) * i / 4] for i in range(5)], wide, col, fr)
+        self.thread([a, b], wide, col, fr)
         d = unit([b[0] - a[0], b[1] - a[1], 0.0])
         for i in range(n):
             p = lerp([*a[:2], 0], [*b[:2], 0], (i + 0.5) / n)
             s = [-d[1] * tall + d[0] * 0.01, d[0] * tall + d[1] * 0.01]
-            self.thread([[p[0] - s[0], p[1] - s[1]], [p[0] + s[0], p[1] + s[1]]], wide, col, fr, 0.018)
+            self.thread([[p[0] - s[0], p[1] - s[1]], [p[0] + s[0], p[1] + s[1]]], wide, col, fr, 0.016)
+        c = lerp([*a[:2], 0], [*b[:2], 0], 0.5)  # and sore
+        self.stain(c[:2], 0.5 * math.hypot(b[0] - a[0], b[1] - a[1]) + 0.3 * tall, 1.1 * tall, (70, 8, 14), 0.6, fr,
+                   math.degrees(math.atan2(d[1], d[0])), soft=0.6)
 
     # ---- whole limbs -------------------------------------------------------------------------------------------------
     def shift(self, limbs, fn):
         """Those limbs, joints and all, by a function of a point in the game's space."""
+        self.stamp += 1
         limbs = set(limbs)
         for v in self.o.verts(limbs):
             v.p = fn(v.p)
@@ -834,6 +1030,7 @@ class Model:
     def bone(self, i, k):
         """The bone from limb i to the next, k times as long, and all that hangs from it further away."""
         lb = self.o.limbs[i]
+        self.stamp += 1
         kids = []
         c = lb.child
         while c is not None:
@@ -890,6 +1087,7 @@ class Model:
 
     def thin(self, limbs, k):
         """Wasted to k of their thickness, about their own bones."""
+        self.stamp += 1
         goal = {}
         for v in self.o.verts(set(self.limbs)):
             goal.setdefault(key(v.p), []).append((v, v.p))
@@ -913,8 +1111,9 @@ class Model:
                     v.p = list(p)
                 self.touched.add(key(p))
 
-    def fingers(self, n=4, long=0.5, r=0.028, col=None, spread=0.9, hook=0.25, which=(0, 1), joints=True):
-        """Fingers as long as you like, from the ends of its hands. Of its own skin, or a colour (claws)."""
+    def fingers(self, n=4, long=0.5, r=0.028, col=None, spread=0.9, hook=0.25, which=(0, 1), joints=True,
+                claw=(34, 24, 22)):
+        """Fingers as long as you like, from the ends of its hands. Of its own skin and clawed, or all in a colour."""
         hd = self.hd
         for a in which:
             if a >= len(self.hands):
@@ -951,29 +1150,60 @@ class Model:
                 s = (2 * k / (n - 1) - 1) if n > 1 else 0
                 ln = long * hd.h * self.rnd.uniform(0.8, 1.15)
                 b = add(root, mul(side, s * w))
-                b = min((p for t in tris for p in dots(t)), key=lambda p: length(sub(p, b)))
+                b = min((p for t in tris for _, p in dots(t)), key=lambda p: length(sub(p, b)))
                 b = lerp(b, c, 0.12)  # its root just under the skin
                 d = unit(add(ax, mul(side, s * spread * 0.4)))
-                m = add(b, add(mul(d, ln * 0.55), mul(palm, -hook * 0.3 * ln)))
+                m = add(b, add(mul(d, ln * 0.6), mul(palm, -hook * 0.3 * ln)))
                 e = add(b, add(mul(d, ln), mul(palm, hook * ln)))
-                pts = [hd.to(p) for p in ((b, m, e) if joints else (b, e))]
-                self.horn(pts, [r, r * 0.85, 0] if joints else [r, 0], col, skin, [i] * len(pts), n=3)
+                b, m, e = (hd.to(p) for p in (b, m, e))
+                if not joints:
+                    self.horn([b, e], [r, 0], col, skin, [i] * 2, n=3)
+                elif col:
+                    self.horn([b, m, e], [r, r * 0.9, 0], col, skin, [i] * 3, n=3)
+                else:
+                    self.horn([b, m], [r, r * 0.9], None, skin, [i] * 2, n=3)
+                    self.horn([lerp(b, m, 0.94), e], [r * 1.05, 0], claw, None, [i] * 2, n=3, sore=0)
 
-    def neck(self, d=0.4, fwd=0.0, side=0.0, r=0.1, bow=0.0, rings=3, skin=None, col=None):
-        """The head carried off on a longer neck: up by d, forward, aside. bow bends the neck on the way."""
+    def neck(self, d=0.4, fwd=0.0, side=0.0, r=0.1, bow=0.0, rings=3, skin=None, col=None, stub=0.0, collar=0.0):
+        """The head carried off on a longer neck: up by d, forward, aside. bow bends the neck on the way. What it stood
+        on, from that far under its joint: the stub of the old neck ends inside the new one, or a collar goes round it.
+        If the game made its head and body one skin that's its neck, just longer: another would only stick out of it."""
         hd = self.hd
+        own = self.joins(True) and not col
         skin = skin or self.skin()
-        jo = hd.to(self.o.limbs[self.head].j)
-        by = hd.dir([side * hd.h, d * hd.h, fwd * hd.h])
-        lim = self.o.limbs[self.torso]
+        # Upright, whichever way up its head is
+        fr = Frame(self, hd.c, self.bd.r, self.bd.u, self.bd.f, hd.h, hd.limbs)
+        jo = fr.to(self.o.limbs[self.head].j)
+        top = Frame(self, fr.c, fr.r, fr.u, fr.f, fr.h, self.body).view(0, 90).hit(jo[0], -jo[2])
+        low = min(-0.12, top[0] - jo[1] - 0.06) if top and top[0] > jo[1] - 0.5 else -0.2  # into the shoulders
+        by = fr.dir([side * hd.h, d * hd.h, fwd * hd.h])
         self.shift(self.skull, lambda p: add(p, by))
+        for x in {id(x): x for x in [s.shape.fr for s in self.stains] + [p.fr for p in self.pits]}.values():
+            if x is not hd and x.limbs & self.skull:
+                x.c = add(x.c, by)
         hd.c = add(hd.c, by)
+        fr.c = hd.c
         jo = [jo[0] - side, jo[1] - d, jo[2] - fwd]
-        a, b = add(jo, [0, -0.12, -0.02]), add(jo, [side, d + 0.12, fwd])
+        a, b = add(jo, [0, low, -0.02]), add(jo, [side, d + 0.12, fwd])
+        rim = [(v, q) for v in self.o.verts({self.trunk}) for q in [fr.to(v.p)] if q[1] > jo[1] - (stub or collar)
+               and math.hypot(q[0] - jo[0], q[2] - jo[2]) < 0.35] if stub or collar else []
+        if collar:
+            a = [(min(q[k] for _, q in rim) + max(q[k] for _, q in rim)) / 2 if k != 1 else a[1] for k in range(3)]
         pts = [add(lerp(a, b, i / rings), [0, 0, -bow * math.sin(math.pi * i / rings)]) for i in range(rings + 1)]
+        for v, q in rim if stub else ():
+            k = max(0.0, min(0.999, (q[1] - a[1]) / (b[1] - a[1]))) * rings
+            c = lerp(pts[int(k)], pts[int(k) + 1], k % 1)
+            x, z = q[0] - c[0], q[2] - c[2]
+            k = min(1.0, 0.75 * r / (math.hypot(x, z) or 1))
+            v.p = fr.out([c[0] + x * k, q[1], c[2] + z * k])
         flex = skin[0] in [g for m in self.meshes({self.head}) if m.flex for g in m.groups]
-        limbs = [self.torso if flex and lim.dl and i < rings - 1 else self.head for i in range(rings + 1)]
-        self.horn(pts, [r * 1.15] + [r * (0.85 if i % 2 else 1.0) for i in range(rings - 1)] + [r], col, skin, limbs, n=6)
+        limbs = [self.trunk if flex and i < rings - 1 else self.head for i in range(rings + 1)]
+        if not own:
+            self.horn(pts, [r * 1.15] + [r * (0.85 if i % 2 else 1.0) for i in range(rings - 1)] + [r], col, skin, limbs, fr,
+                      6, sore=0)
+        for p, k in ((add(jo, [0, 0.02, 0]), 1.5), (add(jo, [side, d, fwd]), 1.3)):
+            self.root(p, r * k, fr, k=0.6)
+        self.joined = True
 
     def turn_head(self, yaw=0, pitch=0, roll=0, about=None):
         """The whole head turned where it sits. roll 180 is upside down, yaw 180 back to front."""
@@ -987,6 +1217,10 @@ class Model:
             v.n = turn(v.n)
         for i in self.skull - {self.head}:
             self.o.limbs[i].j = add(c, turn(sub(self.o.limbs[i].j, c)))
+        for fr in {id(x): x for x in [s.shape.fr for s in self.stains] + [p.fr for p in self.pits]}.values():
+            if fr is not hd and fr.limbs & self.skull:
+                fr.c, fr.r, fr.u, fr.f = add(c, turn(sub(fr.c, c))), turn(fr.r), turn(fr.u), turn(fr.f)
+        self.stamp += 1
         hd.c = add(c, turn(sub(hd.c, c)))
         hd.r, hd.u, hd.f = turn(hd.r), turn(hd.u), turn(hd.f)
 
@@ -1006,6 +1240,7 @@ class Model:
     def copy(self, limbs, to, bind, keep=None):
         """Those limbs' meshes again, each point and normal through to(p, is_normal), all held by the limb `bind`: what
         is copied has no joints of its own to turn on, so it moves as one piece with that."""
+        self.stamp += 1
         limbs = set(limbs)
         home = next((m for m in self.meshes({bind}) if m.main), None)
         for m in list(self.meshes(limbs)):
@@ -1021,7 +1256,7 @@ class Model:
                         continue
                     u = [v.copy() for v in t]
                     for v in u:
-                        v.p, v.n, v.keep, v.limb = to(v.p, False), to(v.n, True), True, bind
+                        v.p, v.n, v.keep, v.limb = to(v.p, False), to(v.n, True), v.keep or True, bind
                     new.append(u)
                 if not new:
                     continue
@@ -1032,9 +1267,10 @@ class Model:
                     h.tris, h.paint = new, g.paint
                     home.groups.append(h)
 
-    def second_head(self, at, k=0.6, yaw=0, pitch=0, roll=0, front=None, stalk=None):
+    def second_head(self, at, k=0.6, yaw=0, pitch=0, roll=0, front=None, stalk=None, limb=None):
         """Its head again, somewhere else (in head units from the first), smaller or not. front: only what is before
-        that depth, a face without a head. stalk: the thickness of a neck between the two."""
+        that depth, a face without a head. stalk: the thickness of a neck between the two. limb: what it's on, if that
+        isn't its first head."""
         hd = self.hd
         c = hd.out([0, -0.05, 0])
 
@@ -1045,45 +1281,57 @@ class Model:
         if stalk:
             self.horn([[at[0], at[1] - 0.05, at[2]], [at[0] * 0.6, at[1] - 0.35, at[2] * 0.6 - 0.1],
                        [0, -0.55, -0.2]], [stalk * 0.8, stalk, stalk * 1.1], n=5)
-        self.copy(self.skull, to, self.head, (lambda p: hd.to(p)[2] > front) if front is not None else None)
+        self.copy(self.skull, to, self.head if limb is None else limb,
+                  (lambda p: hd.to(p)[2] > front) if front is not None else None)
 
     def extra_arms(self, d=(0, -0.3, 0), which=(0, 1), k=1.0, roll=0):
-        """Its arms again, d (chest units) from the first: dead, held by the chest. Call it after long_arms."""
+        """Its arms again, d (chest units) from the first: dead, and held by whatever they come out of there. Call it
+        after long_arms."""
         bd = self.bd
         for a in which:
             if a >= len(self.arms):
                 continue
             j = self.o.limbs[self.arms[a][0]].j
             s = 1 if bd.to(j)[0] > 0 else -1
+            want = add(j, bd.dir(mul([d[0] * s, d[1], d[2]], bd.h)))
+            _, at, hit = min(((length(sub(p, want)), p, (0, g, t, w)) for m in self.meshes(self.body) for g in m.groups
+                              if not g.paint for t in g.tris if all(v.limb in self.body for v in t) for w, p in dots(t)),
+                             key=lambda x: x[0])
+            limb = self.peg(hit)
+            mid = [bd.c[0], at[1], bd.c[2]]
+            root = add(at, mul(unit(sub(mid, at)), 0.05 * bd.h))  # its shoulder just under the skin
 
             def to(p, nrm):
                 v = p if nrm else mul(sub(p, j), k)
                 v = spin(v, bd.f, roll * s)
-                return v if nrm else add(add(j, v), bd.dir(mul([d[0] * s, d[1], d[2]], bd.h)))
-            self.copy(self.arms[a], to, self.torso)
+                return v if nrm else add(root, v)
+            self.copy(self.arms[a], to, limb)
+            self.root(bd.to(at), 0.13, bd)
 
     def ribs(self, at=(0, 0.05), rx=0.24, ry=0.3, n=4, r=0.018, col=BONE, depth=0.2, fr=None):
         """The chest open, and what holds it."""
-        fr = fr or self.bd
+        fr = fr or self.all
         p = self.pit(at, rx, ry, depth=depth, fr=fr, sides=8)
         if not p:
             return None
+        spine = []
         for i in range(n):
             y = 0.75 - 1.5 * (i + 0.5) / n
             x = math.sqrt(1 - y * y)
             a, b = p.inside(x, y / max(x, 0.3) * 0.6), p.inside(-x, y / max(x, 0.3) * 0.6)
             m = lerp(a, b, 0.5)
+            spine.append([m[0], m[1] - 0.02, m[2] + 0.005])
             for s, e in ((a, 1), (b, -1)):
                 self.horn([s, [m[0] + e * rx * 0.5, m[1] + 0.02, m[2] + 0.02], [m[0] + e * 0.02, m[1] - 0.03, m[2] - 0.01]],
-                          [r, r, r * 0.6], col, fr=fr, n=3, limbs=[self.torso] * 3)
-        self.horn([[at[0], at[1] + ry * 0.8, p.at[2] - 0.02], [at[0], at[1] - ry * 0.5, p.at[2] - 0.02]], [r * 1.3, r * 0.8], col,
-                  fr=fr, n=3, limbs=[self.torso] * 2)
+                          [r, r, r * 0.6], col, fr=fr, n=3, limbs=[p.holds(s), p.limb, p.limb], sore=0)
+        d = sub(spine[0], spine[-1])
+        self.horn([add(spine[0], mul(d, 0.12)), add(spine[-1], mul(d, -0.12))], [r * 1.3, r * 0.8], col, fr=fr, n=3,
+                  limbs=[p.limb] * 2, sore=0)
         return p
 
     def spines(self, n=6, long=0.22, r=0.035, col=BONE, fr=None, y=(0.45, -0.4), lean=0.4):
-        """Its backbone through its back."""
-        fr = fr or self.bd
-        v = fr.view(180)
+        """Its backbone through its back, each of them held by the skin it's come through."""
+        v = (fr or self.all).view(180)
         for i in range(n):
             h = y[0] + (y[1] - y[0]) * i / max(1, n - 1)
             hit = v.hit(0.001, h)
@@ -1091,8 +1339,7 @@ class Model:
                 continue
             p = [0, h, hit[0]]
             ln = long * (0.6 + 0.8 * math.sin(math.pi * (i + 0.7) / (n + 0.4)))
-            self.horn([add(p, [0, 0, -0.1]), add(p, [0, lean * ln, ln])], [r, 0], col, fr=v, n=3,
-                      limbs=[min(fr.limbs) if not fr.limbs & self.skull else self.head] * 2)
+            self.horn([add(p, [0, 0, -0.1]), add(p, [0, lean * ln, ln])], [r, 0], col, fr=v, n=3, limbs=[self.peg(hit)] * 2)
 
     # ---- what the years and whatever did this have added ---------------------------------------------------------------
     def veins(self, at, n=5, long=0.2, col=(46, 8, 26), wide=0.008, fr=None, arc=(0, 360)):
@@ -1104,7 +1351,7 @@ class Model:
             for d in (0.35, 0.7, 1.0):
                 pts.append([c[0] + math.cos(a) * k * d, c[1] + math.sin(a) * k * d])
                 a += self.rnd.uniform(-0.5, 0.5)
-            self.thread(pts, wide, col, fr)
+            self.thread([list(c)] + pts if n > 6 else pts, wide * 1.2, col, fr, ends=(1.0, 0.3))
 
     def drips(self, at, n=3, long=0.3, col=BLOOD, wide=0.014, spread=0.1, fr=None):
         """What has run out of a place and down the skin."""
@@ -1112,7 +1359,78 @@ class Model:
         for i in range(n):
             x = c[0] + spread * ((i + 0.5) / n * 2 - 1)
             k = long * self.rnd.uniform(0.5, 1.1)
-            self.thread([[x, c[1]], [x * 1.03, c[1] - k * 0.5], [x * 1.05, c[1] - k]], wide, col, fr)
+            self.thread([[x, c[1]], [x * 1.03, c[1] - k * 0.5], [x * 1.05, c[1] - k]], wide, col, fr, ends=(0.6, 1.1))
+        self.stain((c[0], c[1] - 0.2 * long), spread + 1.5 * wide, 0.35 * long, mul(col, 0.7), 0.55, fr, soft=1.0)
+
+    def bib(self, k=0.85, long=0.7, wide=0.2, col=BLOOD, n=4, top=0.5):
+        """Whatever it's been at, all down its front."""
+        fr = self.all
+        y = next((top - 0.04 * i for i in range(12) if fr.hit(0.001, top - 0.04 * i)), None)
+        if y is None:
+            return
+        self.stain((0, y - 0.35 * long), wide, 0.5 * long, col, k, fr, soft=0.7, window=0.6)
+        for i in range(n):
+            x = wide * ((i + 0.5) / n * 2 - 1)
+            a = y - (0.4 + 0.25 * self.rnd.random()) * long
+            self.thread([[x, a], [x * 1.05, a - (0.35 + 0.4 * self.rnd.random()) * long]], 0.02, mul(col, 0.9), fr,
+                        ends=(1.0, 0.7))
+
+    def gloves(self, col=BLOOD, k=0.85, up=0.6, which=(0, 1)):
+        """Its hands steeped in something, to `up` of the way to the elbow."""
+        for a in which:
+            if a >= len(self.arms):
+                continue
+            hand, c = self.hands[a], self.arms[a]
+            fore = c[c.index(hand) - 1] if c.index(hand) else hand
+            vs = [v.p for v in self.o.verts({hand}) if not v.keep] or [self.o.limbs[hand].j]
+            mid = self.hd.to(mul([sum(p[k] for p in vs) for k in range(3)], 1 / len(vs)))
+            j, e = self.hd.to(self.o.limbs[hand].j), self.hd.to(self.o.limbs[fore].j)
+            r = length(sub(mid, j)) + up * length(sub(e, j))
+            self.stains.append(Stain(Pit(self.hd, mid, r, r), col, k, 0.35, r, limbs=set(c[c.index(fore):])))
+
+    def guts(self, hole, n=2, long=0.5, r=0.035, col=(150, 62, 58)):
+        """What was in it, hanging out."""
+        if not hole:
+            return
+        fr = hole.fr
+        for i in range(n):
+            x = 0.7 * ((i + 0.5) / n * 2 - 1)
+            k = long * self.rnd.uniform(0.75, 1.15)
+            a, b = hole.inside(x * 0.6, -0.2, hole.depth * 0.6), hole.inside(x, -0.95)
+            pts, limbs = [a, [b[0], b[1], b[2] + 1.3 * r]], [hole.limb, hole.holds(b)]
+            for d, w in ((0.45, 0.9), (0.8, 1.15), (1.0, 0.7)):
+                q = [b[0] + (0.1 * math.sin(6 * d + 2 * i)) * w * long, b[1] - k * d]
+                hit = fr.hit(*q)
+                pts.append([*q, (hit[0] if hit else pts[-1][2] - r) + 1.1 * r])
+                limbs.append(self.peg(hit) if hit else limbs[-1])
+            self.horn(pts, [r * 0.8, r, r * 1.1, r, 0], cols=[mul(col, 0.4), col, mul(col, 0.8), col, mul(col, 0.6)], fr=fr, n=4,
+                      limbs=limbs, sore=0)
+
+    def boils(self, spots, r=0.04, col=(196, 176, 96), base=(96, 24, 26), fr=None):
+        """Swellings come to a head, at each of those (right, up) or (right, up, how big)."""
+        fr = fr or self.hd
+        for s in spots:
+            hit = fr.hit(s[0], s[1])
+            if not hit:
+                continue
+            k = r * (s[2] if len(s) > 2 else self.rnd.uniform(0.7, 1.2))
+            a, b, c = (fr.to(v.p) for v in hit[2])
+            n = unit(cross(sub(b, a), sub(c, a)))
+            x = unit(cross(n, [0.0, 1.0, 0.0] if abs(n[1]) < 0.8 else [1.0, 0.0, 0.0]))
+            y, limb, at = cross(n, x), self.peg(hit), [s[0], s[1], hit[0]]
+            g = self.paint(limb)
+            low, high = [], []
+            for i in range(5):
+                w = 2 * math.pi * (i + self.rnd.random() * 0.4) / 5
+                o = add(mul(x, math.cos(w)), mul(y, math.sin(w)))
+                lit = 0.8 + 0.2 * o[1]
+                low.append(self.dot(fr.out(add(at, add(mul(o, k), mul(n, -0.25 * k)))), mul(base, lit), limb))
+                high.append(self.dot(fr.out(add(at, add(mul(o, 0.62 * k), mul(n, 0.5 * k)))), mul(lerp(base, col, 0.75), lit),
+                                     limb))
+            end = self.dot(fr.out(add(at, mul(n, 0.75 * k))), col, limb)
+            for i in range(5):
+                g.tris += [[low[i - 1], low[i], high[i]], [low[i - 1], high[i], high[i - 1]], [high[i - 1], high[i], end]]
+            self.root(at, 1.2 * k, fr, k=0.6)
 
     def crack(self, a, b, n=5, wide=0.011, col=(12, 6, 6), fr=None):
         """A crack in it from a to b, as if it were china."""
@@ -1120,7 +1438,7 @@ class Model:
         for i in range(n + 1):
             j = 0 if i in (0, n) else self.rnd.uniform(-0.05, 0.05)
             pts.append([a[0] + (b[0] - a[0]) * i / n + j, a[1] + (b[1] - a[1]) * i / n + j * 0.6])
-        self.thread(pts, wide, col, fr)
+        self.thread(pts, wide, col, fr, ends=(1.0, 0.35))
 
     def strands(self, n=7, wide=0.34, top=0.3, long=0.9, col=HAIR, r=0.022, fr=None, out=0.06):
         """Wet hair, hanging in front of it."""
@@ -1131,20 +1449,35 @@ class Model:
             y = next((top - 0.04 * j for j in range(12) if fr.hit(x * 0.8, top + 0.04 - 0.04 * j)), top - 0.4)
             z = fr.surface((x * 0.8, y))[2]
             self.horn([[x * 0.8, y + 0.02, z - 0.05], [x, y - k * 0.45, z + out], [x * 1.08, y - k, z + out * 0.4]],
-                      [r, r, 0], col, fr=fr, n=3)
+                      [r, r, 0], col, fr=fr, n=3, sore=0)
 
     def legs(self, n=2, long=1.0, r=0.045, col=(24, 16, 18), y=0.25, fr=None, step=0.22):
         """A spider's legs, out of its back, n to each side."""
-        v = (fr or self.bd).view(180)
-        limb = self.torso
+        v = (fr or self.all).view(180)
         for i in range(n):
             h = y - step * i
-            z = v.surface((0.0, h))[2]
+            hit = v.hit(0.001, h)
+            z, limb = (hit[0], self.peg(hit)) if hit else (0.0, self.torso)
             up = 0.55 - 0.45 * i
             for s in (-1, 1):
                 self.horn([[s * 0.06, h, z - 0.08], [s * 0.75 * long, h + up * long, z + 0.35 * long],
                            [s * 1.25 * long, h - 0.15 * long, z + 0.1], [s * 1.45 * long, h - 0.95 * long, z - 0.25 * long]],
                           [r, r * 0.8, r * 0.6, 0], col, fr=v, n=3, limbs=[limb] * 4)
+
+    def reach(self, pts, r=0.04, col=None, fr=None, limb=None, hand=0.16, n=4, grip=0.5):
+        """Somebody else's arm, out of somewhere in it and through those points, its fingers hooked by `grip`."""
+        fr = fr or self.all
+        limb = self.holds(fr, pts[0]) if limb is None else limb
+        self.horn(pts, [r] + [0.8 * r] * (len(pts) - 2) + [r], col, fr=fr, limbs=[limb] * len(pts))
+        d = unit(sub(pts[-1], pts[-2]))
+        x = unit(cross(d, [0.0, 0.0, 1.0] if abs(d[2]) < 0.8 else [0.0, 1.0, 0.0]))
+        y = cross(x, d)
+        for i in range(n):
+            a = (i + 0.5) / n * 2 - 1
+            p = add(pts[-1], mul(x, 0.8 * r * a))
+            q = add(p, mul(unit(add(d, mul(x, 0.5 * a))), 0.55 * hand))
+            end = add(add(q, mul(add(d, mul(x, 0.5 * a)), 0.35 * hand)), mul(y, -grip * hand))
+            self.horn([add(p, mul(d, -0.3 * r)), q, end], [0.34 * r, 0.3 * r, 0], col, fr=fr, n=3, limbs=[limb] * 3, sore=0)
 
     def palm_eyes(self, r=0.09, iris=(150, 20, 10), **kw):
         """An eye in each hand."""
@@ -1162,7 +1495,8 @@ class Model:
                 continue
             z = fr.surface((x, y))[2]
             self.horn([[x, y, z - 0.05], [x * 1.15, y + 0.03, z + long]], [r, r], col, fr=fr, n=3)
-            self.spark((x * 1.15, y + 0.03, z + long), r * 2.4, col, fr=fr, limb=self.holds(fr, (x, y)))
+            self.spark((x * 1.15, y + 0.03, z + long), r * 1.9, col, fr=fr, limb=self.holds(fr, (x, y)), halo=0,
+                       corners=((-1, -0.9), (1, -1), (0.9, 1), (-1, 0.9)))
 
     def back_face(self, y=0.0, r=0.1, iris=(150, 20, 10), wide=0.2, n=8, bend=0.1):
         """Another face, on the back of its head."""
@@ -1172,39 +1506,398 @@ class Model:
         self.grin(self.pit((0, y - 0.12), wide, wide * 0.4, bend=bend, depth=0.12, fr=v), n)
 
     def strings(self, long=2.4, r=0.012, col=(170, 160, 140)):
-        """What it's worked by: from its head and hands, straight up."""
+        """What it's worked by: from its head and hands to somewhere over it, which stays where it is as they move."""
+        up = self.torso
+        while self.o.limbs[up].parent >= 0 and self.o.limbs[self.o.limbs[up].parent].dl:
+            up = self.o.limbs[up].parent
         top = [(self.head, [0, 0.45, 0], 0.3)]  # (from inside the head: a hat can flop out from under it)
         for h in self.hands:
             top.append((h, self.hd.to(self.o.limbs[h].j), 0.05))
         for limb, p, down in top:
-            self.horn([add(p, [0, -down, 0]), add(p, [0, long, 0])], [r, r], col, n=3, limbs=[limb] * 2)
+            self.horn([add(p, [0, -down, 0]), [0.5 * p[0], 0.45 + long, 0.5 * p[2]]], [r, r], col, n=3, limbs=[limb, up],
+                      sore=0)
+
+    # ---- putting it together -----------------------------------------------------------------------------------------
+    @property
+    def trunk(self):
+        """What the head hangs from: the nearest limb above it that has anything to it."""
+        i = self.o.limbs[self.head].parent
+        while i >= 0 and (not self.o.limbs[i].dl or i in self.skull):
+            i = self.o.limbs[i].parent
+        return i if i >= 0 else self.torso
+
+    def joins(self, own=False):
+        """If its head is one piece with its body already. own: by the skin the game gave it."""
+        return any(len({v.limb in self.skull for v in t}) > 1 for m in self.meshes() for g in m.groups for t in g.tris
+                   if not (own and (g.paint or t[0].keep)))
+
+    def tether(self, r=0.075, down=0.3, up=0.12):
+        """What still holds its head on should it leave its neck, for the ones whose head was only ever stood there.
+        Inside, and out of sight until then."""
+        m = next((m for m in self.meshes({self.head}) if m.main), None)
+        if self.joined or not m or not m.flex or self.trunk == self.head or self.trunk not in self.o.order[self.skel]:
+            return
+        if self.joins():
+            return
+        jo = self.hd.to(self.o.limbs[self.head].j)
+        d = unit(sub(self.hd.to(self.all.c), jo), (0, -1, 0))
+        a, b = add(jo, mul(d, down)), add(jo, [0, up, 0])
+        pts = [a, lerp(a, jo, 0.5), lerp(a, jo, 0.95), b]
+        self.horn(pts, [r, r * 0.8, r, r * 0.7], cols=[(60, 12, 14), (120, 32, 32), (90, 20, 22), (60, 12, 14)],
+                  limbs=[self.trunk] * 2 + [self.head] * 2, n=5, sore=0)
+
+    def crumbs(self):
+        """What the cutting has left hanging on nothing goes too."""
+        cut = {id(t) for t in self.scraps}
+        tris = [t for m in self.meshes() for g in m.groups if not g.paint for t in g.tris if not t[0].keep]
+        gone = {id(t) for _, p in pieces(tris) if len(p) < 7 and len(p) < 0.1 * len(tris) and any(id(t) in cut for t in p)
+                for t in p}
+        for m in self.meshes() if gone else ():
+            for g in m.groups:
+                g.tris = [t for t in g.tris if id(t) not in gone]
+
+    def house(self):
+        """In a skeleton whose limbs are each drawn on their own joint and no other, what's bound to another limb goes
+        and is drawn with that one."""
+        for m in [m for m in self.meshes() if not m.flex]:
+            sofar = []
+            for g in list(m.groups):
+                sofar += g.cmds
+                mine, out = [], {}
+                for t in g.tris:
+                    limb = max((v.limb for v in t), key=[v.limb for v in t].count)
+                    if any(v.limb != limb for v in t):
+                        t = [v.copy() for v in t]
+                        for v in t:
+                            v.limb = limb
+                    if limb == m.limb:
+                        mine.append(t)
+                    else:
+                        out.setdefault(limb, []).append(t)
+                g.tris = mine
+                for limb, ts in out.items():
+                    if g.paint:
+                        prim = next((c for c in g.cmds if c.startswith("gsDPSetPrimColor")), None)
+                        self.paint(limb, [int(x) for x in prim[:-1].split(",")[2:5]] if prim else None, g.far).tris += ts
+                    else:
+                        h = Group(list(sofar), (g.tex, g.size, g.wrap, g.lit, g.xlu))
+                        h.tris = ts
+                        next(x for x in self.meshes({limb}) if x.main).groups.append(h)
+
+    def tinge(self, v, seen):
+        """What the stains come to at a vertex: (r, g, b, how much of it)."""
+        k = (key(v.p), round(v.n[0], 1), round(v.n[1], 1), round(v.n[2], 1), v.limb)
+        if k not in seen:
+            c, a = [0.0, 0.0, 0.0], 0.0
+            for s in self.stains:
+                x = s.at(v.p, v.n, v.limb)
+                if x > 0.01:
+                    now = x + a * (1 - x)
+                    c = [(s.col[i] * x + c[i] * a * (1 - x)) / now for i in range(3)]
+                    a = now
+            seen[k] = [*c, 255 * a]
+        return seen[k]
+
+    def overlay(self, m, tris, mode):
+        """Those triangles drawn last over a mesh, as see-through as their points are."""
+        g = Group(["gsDPPipeSync()", "gsDPSetCombineLERP(0, 0, 0, SHADE, 0, 0, 0, SHADE, 0, 0, 0, COMBINED, 0, 0, 0, COMBINED)",
+                   "gsDPSetRenderMode(G_RM_PASS, %s)" % mode, "gsSPSetGeometryMode(G_CULL_BACK)",
+                   "gsSPClearGeometryMode(G_FOG | G_LIGHTING | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR)"],
+                  (None, (32, 32), ("", ""), False, True))
+        g.paint, g.tris = True, tris
+        self.add(m, g)
+        return g
+
+    def add(self, m, g):
+        """Something more for a mesh to draw, after the rest."""
+        m.groups.append(g)
+        if m.tail[:len(AFTER)] != AFTER:
+            m.tail = AFTER + m.tail
+
+    def wash(self):
+        """The stains, over whatever skin is under them: on the same points as it, so they can't come away from it."""
+        seen, limbs = {}, set(self.limbs)
+
+        def dye(t, more):
+            cs = [self.tinge(v, seen) for v in t]
+            mids = [None] * 3
+            for i in range(3 if more else 0):
+                a, b = t[i], t[(i + 1) % 3]
+                far = length(sub(a.p, b.p)) / self.hd.h
+                if a.limb == b.limb and far > 0.12:
+                    v = mix(a, b, 0.5)
+                    if far * abs(self.tinge(v, seen)[3] - (cs[i][3] + cs[(i + 1) % 3][3]) / 2) > SPLIT:
+                        mids[i] = v  # it isn't even between those two
+            if any(mids):
+                return [x for s in split(t, mids) for x in dye(s, more - 1)]
+            n = length(cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p))) / (2 * self.hd.h ** 2)
+            if n * sum(c[3] for c in cs) < FAINT:
+                return []
+            out = [v.copy() for v in t]
+            for v, c in zip(out, cs):
+                v.c, v.uv, v.keep = list(c), [0, 0], True
+            return [out]
+        for m in list(self.meshes(limbs)):
+            tris = [x for g in m.groups if not g.paint and not g.xlu and not g.holes for t in g.tris for x in dye(t, 3)]
+            if tris:
+                self.overlay(m, tris, "G_RM_AA_ZB_XLU_DECAL2").fine = True
+        for fr, q, r, c, limb in self.glows:
+            m = next((m for m in self.meshes({limb}) if m.main), None) or next(self.meshes({self.head}))
+            mid = self.dot(fr.out([q[0], q[1], q[2] + 0.004]), c, limb)
+            ring = [self.dot(fr.out([q[0] + r * math.cos(i * math.pi / 3), q[1] + r * math.sin(i * math.pi / 3), q[2] + 0.004]), c,
+                             limb) for i in range(6)]
+            mid.c[3] = 150
+            for v in ring:
+                v.c[3] = 0
+            self.overlay(m, [[mid, ring[i - 1], ring[i]] for i in range(6)], "G_RM_AA_ZB_XLU_SURF2")
+
+    def plain(self):
+        """What's painted on each mesh, but for what's only for near or far off."""
+        for m in [m for m in self.meshes() if m.main]:
+            for g in [g for g in m.groups if g.paint and not (g.xlu or g.fine or g.far)]:
+                yield m, g, [t for t in g.tris if t[0].keep in (EDGE, LIP, BACK, END)], [
+                    (n > FINE * self.hd.h ** 2 or ts[0][0].keep == ALWAYS, ts) for n, ts in pieces(
+                        [t for t in g.tris if t[0].keep not in (EDGE, LIP, BACK, END)])]
+
+    def lids(self):
+        """The holes as they are from far off: straight from the edge to the bottom, unless there's something in there
+        that would be lost behind that."""
+        inside = [t for _, _, _, bits in self.plain() for big, ts in bits if big for t in ts]
+        inside += [t for m in self.meshes() for g in m.groups if not g.paint for t in g.tris if t[0].keep]
+        inside = [p for t in inside for p in (*(v.p for v in t), mul(add(add(t[0].p, t[1].p), t[2].p), 1 / 3))]
+        for m, g, walls, _ in list(self.plain()):
+            holes, a = {}, None
+            for t in walls:  # round each in turn, as pit() put them
+                if t[0].keep == t[1].keep == EDGE:
+                    a = t[:2]
+                elif t[2].keep == END and a:
+                    holes.setdefault(key(t[2].p), []).append((*a, *t))
+                    a = None
+            for hole in holes.values():
+                mid = mul([sum(b[0].p[i] for b in hole) for i in range(3)], 1 / len(hole))
+                down = sub(hole[0][4].p, mid)
+                x = unit(cross(down, sub(hole[0][0].p, mid)))
+                y = unit(cross(down, x))
+                ring = [(dot(sub(b[0].p, mid), x), dot(sub(b[0].p, mid), y)) for b in hole]
+                lost = False
+                for p in inside:
+                    d = sub(p, mid)
+                    k, q = 1 - dot(d, down) / dot(down, down), (dot(d, x), dot(d, y))
+                    if 0 < k < 0.95 and within(ring, q) and not within(ring, (q[0] / k, q[1] / k)):
+                        lost = True
+                        break
+                far = self.paint(m.limb, far=True)
+                for b in hole:
+                    a0, a1, b0, b1, end = [v.copy() for v in b]
+                    far.tris += [[a0, a1, b1], [a0, b1, b0], [b0, b1, end]] if lost else [[a0, a1, end]]
+
+    def finer(self):
+        """Puts what's only drawn from near on its own: the insides of the holes, and the smallest and thinnest of what's
+        been added, its teeth and nails and veins."""
+        for m, g, few, bits in list(self.plain()):
+            few += [t for big, ts in bits if not big for t in ts]
+            if few:
+                h = Group(list(g.cmds), (g.tex, g.size, g.wrap, g.lit, g.xlu))
+                h.paint, h.fine, h.tris = True, True, few
+                g.tris = [t for big, ts in bits if big for t in ts]
+                self.add(m, h)
+        for m in self.meshes():
+            m.groups = [g for g in m.groups if g.tris or not g.paint]
 
     def finish(self):
+        self.tether()
         for m in self.meshes():
             for g in m.groups:
                 g.tris = [t for t in g.tris if t]
+        self.crumbs()
+        self.lids()
+        self.house()
         self.o.renormal(self.touched)
+        self.finer()
+        self.wash()
+
+
+def pieces(tris):
+    """Those triangles by what they're joined up into: (how big it is all round, its triangles)."""
+    up, out = {}, {}
+
+    def top(k):
+        while up.setdefault(k, k) != k:
+            up[k] = k = up[up[k]]
+        return k
+    for t in tris:
+        for v in t[1:]:
+            up[top(key(v.p))] = top(key(t[0].p))
+    for t in tris:
+        out.setdefault(top(key(t[0].p)), []).append(t)
+    return [(sum(length(cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p))) / 2 for t in ts), ts) for ts in out.values()]
 
 
 def mix(a, b, k):
     """The vertex k of the way from a to b, the same whichever way round they are given."""
     if key(b.p) < key(a.p):
         a, b, k = b, a, 1 - k
-    v = a.copy()
+    v = (a if k < 0.5 else b).copy()
     v.p, v.n, v.uv = lerp(a.p, b.p, k), unit(lerp(a.n, b.n, k), a.n), [a.uv[i] + (b.uv[i] - a.uv[i]) * k for i in (0, 1)]
     v.c = [a.c[i] + (b.c[i] - a.c[i]) * k for i in range(4)]
     return v
 
 
+def blend(t, w):
+    """The vertex at those weights of a triangle's corners."""
+    on = [i for i in range(3) if w[i] > 0.02]
+    if len(on) == 1:
+        return t[on[0]].copy()
+    if len(on) == 2:
+        return mix(t[on[0]], t[on[1]], w[on[1]] / (w[on[0]] + w[on[1]]))
+    v = t[max(on, key=lambda i: w[i])].copy()
+    v.p = [sum(t[i].p[k] * w[i] for i in on) for k in range(3)]
+    v.n = unit([sum(t[i].n[k] * w[i] for i in on) for k in range(3)], v.n)
+    v.uv = [sum(t[i].uv[k] * w[i] for i in on) for k in (0, 1)]
+    v.c = [sum(t[i].c[k] * w[i] for i in on) for k in range(4)]
+    return v
+
+
 def dots(t):
-    """Points all over a triangle."""
-    return [add(add(mul(t[0].p, i / 5), mul(t[1].p, j / 5)), mul(t[2].p, (5 - i - j) / 5))
-            for i in range(6) for j in range(6 - i)]
+    """Points all over a triangle, and the weights they're at."""
+    for i in range(6):
+        for j in range(6 - i):
+            w = (i / 5, j / 5, (5 - i - j) / 5)
+            yield w, [t[0].p[k] * w[0] + t[1].p[k] * w[1] + t[2].p[k] * w[2] for k in range(3)]
 
 
-def fan(poly):
-    return [[poly[0].copy(), poly[i].copy(), poly[i + 1].copy()] for i in range(1, len(poly) - 1)
-            if length(cross(sub(poly[i].p, poly[0].p), sub(poly[i + 1].p, poly[0].p))) > 1.0]
+def left_of(p, q, v):
+    """How far to the left of p to q a point is (twice the area of the three)."""
+    return (q[0] - p[0]) * (v[1] - p[1]) - (q[1] - p[1]) * (v[0] - p[0])
+
+
+def weights(t, q):
+    a, b, c = t
+    d = left_of(a, b, c)
+    u, v = left_of(b, c, q) / d, left_of(c, a, q) / d
+    w = [max(0.0, u), max(0.0, v), max(0.0, 1 - u - v)]
+    return [x / sum(w) for x in w]
+
+
+def bore(t, shape):
+    """A flat triangle with a shape cut out of it, both anticlockwise. (the outlines of what's left, points of what's
+    gone with how deep they are), or None if it's missed."""
+    n, runs, run, whole = len(shape), [], None, 0
+    lo, hi = [min(q[k] for q in t) for k in (0, 1)], [max(q[k] for q in t) for k in (0, 1)]
+    if any(max(q[k] for q in shape) < lo[k] or min(q[k] for q in shape) > hi[k] for k in (0, 1)):
+        return None
+    parts = []
+    for i in range(n):  # the bits of its edge that are in the triangle
+        p, q = shape[i], shape[(i + 1) % n]
+        k0, k1, in0, in1 = 0.0, 1.0, None, None
+        for e in range(3):
+            a, b = left_of(t[e], t[(e + 1) % 3], p), left_of(t[e], t[(e + 1) % 3], q)
+            if a < 0 and b < 0:
+                k0 = 2
+                break
+            if a < 0 or b < 0:
+                k = a / (a - b)
+                if a < 0 and k > k0:
+                    k0, in0 = k, e
+                elif b < 0 and k < k1:
+                    k1, in1 = k, e
+        parts.append((k0, k1, in0, in1) if k0 < k1 else None)
+
+    def along(i, k, e):
+        """A point where it crosses the triangle's edge e (or the corner, if it's as good as there), and how far round
+        the triangle it crosses."""
+        p, q = shape[i], shape[(i + 1) % n]
+        v = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]
+        a, b = t[e], t[(e + 1) % 3]
+        s = ((v[0] - a[0]) * (b[0] - a[0]) + (v[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
+        c = 0.0 if s < 0.02 else 1.0 if s > 0.98 else s
+        return [a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c], (e + s) % 3
+    if all(parts) and all(p[2] is None and p[3] is None for p in parts):  # all of it's in there
+        ring = [list(q) for q in reversed(shape)]
+        i, j = min(((i, j) for i in range(3) for j in range(n) if not any(
+            left_of(t[i], ring[j], ring[k - 1]) * left_of(t[i], ring[j], ring[k]) < 0 and
+            left_of(ring[k - 1], ring[k], t[i]) * left_of(ring[k - 1], ring[k], ring[j]) < 0
+            for k in range(n) if j not in (k, (k - 1) % n))),
+            key=lambda x: math.hypot(t[x[0]][0] - ring[x[1]][0], t[x[0]][1] - ring[x[1]][1]), default=(0, 0))
+        out = [[list(t[(i + k) % 3][:2]) for k in (0, 1, 2, 0)] + [ring[(j + k) % n] for k in range(n + 1)]]
+        return out, deep(t, shape)
+    for i in range(n):  # each run of its edge from where it comes in to where it goes out
+        if parts[i] and parts[i][2] is not None:
+            p, s = along(i, parts[i][0], parts[i][2])
+            run, k = [p], i
+            while parts[k % n] and parts[k % n][3] is None and k < i + n:
+                run.append(list(shape[(k + 1) % n]))
+                k += 1
+            if parts[k % n] and parts[k % n][3] is not None:
+                q, e = along(k % n, parts[k % n][1], parts[k % n][3])
+                runs.append((s, e, run + [q]))
+    if not runs:
+        c = [sum(q[k] for q in t) / 3 for k in (0, 1)]
+        return ([], [c + [sum(q[2] for q in t) / 3]]) if within(shape, c) else None
+    out, left = [], set(range(len(runs)))
+    while left:
+        first = i = min(left)
+        loop = []
+        while True:
+            left.discard(i)
+            s, _, run = runs[i]
+            loop += run[::-1]
+            j = min(range(len(runs)), key=lambda x: (runs[x][1] - s) % 3 or 3)  # round to where the next one goes out
+            far = (runs[j][1] - s) % 3 or 3
+            loop += [list(t[c % 3][:2]) for c in range(int(s) + 1, int(s) + 4) if 1e-9 < c - s < far - 1e-9]
+            if j == first or j not in left:
+                break
+            i = j
+        tidy = [q for k, q in enumerate(loop) if math.hypot(q[0] - loop[k - 1][0], q[1] - loop[k - 1][1]) > 1e-7]
+        if len(tidy) > 2:
+            out.append(tidy)
+    return out, deep(t, [q for _, _, r in runs for q in r])
+
+
+def deep(t, qs):
+    """Those points of a triangle's plane, with how deep they are."""
+    d = left_of(*t)
+    return [[q[0], q[1], (left_of(t[1], t[2], q) * t[0][2] + left_of(t[2], t[0], q) * t[1][2] +
+                          left_of(t[0], t[1], q) * t[2][2]) / d] for q in qs]
+
+
+def within(shape, q):
+    """If a point is in a flat shape."""
+    odd = False
+    for i in range(len(shape)):
+        a, b = shape[i - 1], shape[i]
+        if (a[1] > q[1]) != (b[1] > q[1]) and q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0]:
+            odd = not odd
+    return odd
+
+
+def ears(ps):
+    """A flat shape, anticlockwise, as triangles by number: the least thin it can find."""
+    left, out = list(range(len(ps))), []
+
+    def far(i, j):
+        return (ps[i][0] - ps[j][0]) ** 2 + (ps[i][1] - ps[j][1]) ** 2
+    while len(left) > 3:
+        best = None
+        for n in range(len(left)):
+            i, j, k = left[n - 1], left[n], left[(n + 1) % len(left)]
+            a = left_of(ps[i], ps[j], ps[k])
+            if a <= 1e-10:
+                continue
+            q = a / max(far(i, j), far(j, k), far(k, i))
+            if (best is None or q > best[0]) and not any(
+                    min(left_of(ps[i], ps[j], ps[m]), left_of(ps[j], ps[k], ps[m]), left_of(ps[k], ps[i], ps[m])) > -1e-10
+                    for m in left if m not in (i, j, k) and ps[m] not in (ps[i], ps[j], ps[k])):
+                best = (q, n, (i, j, k))
+        if best is None:  # (nothing but a sliver)
+            best = (0, min(range(len(left)), key=lambda n: abs(left_of(ps[left[n - 1]], ps[left[n]], ps[left[(
+                n + 1) % len(left)]]))), None)
+        if best[2]:
+            out.append(best[2])
+        left.pop(best[1])
+    if left_of(ps[left[0]], ps[left[1]], ps[left[2]]) > 1e-10:
+        out.append(tuple(left))
+    return out
 
 
 def split(t, mids):
@@ -1222,17 +1915,3 @@ def split(t, mids):
     else:
         out = [[a, mids[0], mids[2]], [mids[0], b, mids[1]], [mids[2], mids[1], c], [mids[0], mids[1], mids[2]]]
     return [[v.copy() for v in x] for x in out]
-
-
-def reaches(ws):
-    """If a triangle comes within 1 of the middle."""
-    inside = True
-    for i in range(3):
-        (x0, y0), (x1, y1) = ws[i], ws[(i + 1) % 3]
-        dx, dy = x1 - x0, y1 - y0
-        s = max(0.0, min(1.0, -(x0 * dx + y0 * dy) / max(dx * dx + dy * dy, 1e-9)))
-        if math.hypot(x0 + dx * s, y0 + dy * s) < 1:
-            return True
-        if dx * -y0 - dy * -x0 < 0:
-            inside = False
-    return inside
