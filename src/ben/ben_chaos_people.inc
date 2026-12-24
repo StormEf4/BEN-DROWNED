@@ -797,11 +797,15 @@ static void Habit_BeachFisherman(BenMind* h, BenPose* p) {
     }
 }
 
-// Up out of the bowl, it looks round the room for you like a periscope. When it's found you it beckons.
+// Up out of the bowl, it looks round the room for you like a periscope. When it's found you it beckons. (The game has
+// it come up once you're within 70 units, and go down again past 140.)
 static void Habit_ToiletHand(BenMind* h, BenPose* p) {
-    if (h->dist > 170.0f) {
-        p->turn.y = h->t * DEG(3.0f);
-        p->size.y = 1.3f + (0.25f * Wav(h, 100.0f));
+    if (h->actor->scale.y < 0.005f) {
+        h->timer = 60; // still down there
+    }
+    if ((h->timer != 0) || (h->dist > 95.0f)) {
+        p->turn.y = h->t * DEG(6.0f);
+        p->size.y = 1.3f + (0.25f * Wav(h, 60.0f));
         return;
     }
     FaceYou(h, p);
@@ -1102,19 +1106,28 @@ static void Habit_Grandmother(BenMind* h, BenPose* p) {
     }
 }
 
-// He falls out of the tree. He's been falling out of it all day, and every time it kills him.
+// He falls out of the tree. He's been falling out of it all day, and every time it kills him. He fills out again, and
+// has a look at you, and he's back up there.
 static void Habit_TreeMan(BenMind* h, BenPose* p) {
     s32 c = h->t % 120;
+    f32 drop = h->actor->world.pos.y - h->actor->floorHeight; // (it's 120 units, till you knock him out of it for real)
+    f32 k = c / 11.0f;
 
+    if ((drop < 20.0f) || (drop > 300.0f)) {
+        drop = 0.0f;
+    }
     if (c < 12) {
         h->ease = 1.0f;
-        p->at.y = 220.0f - (1.55f * c * c);
+        p->at.y = (drop > 0.0f) ? (-drop * SQ(k)) : (187.0f * (1.0f - SQ(k)));
         p->turn.x = c * DEG(14.0f);
         Arm(p, 2, 1.0f, 1.0f, 0.0f, 1.0f);
         if (c == 11) {
             Say(h, NA_SE_EV_HUMAN_BOUND);
         }
-    } else if (c < 50) {
+        return;
+    }
+    p->at.y = -drop;
+    if (c < 50) {
         h->ease = 1.0f;
         p->size.y = 0.14f;
         p->size.x = p->size.z = 1.7f;
@@ -2215,6 +2228,7 @@ static BenHabit sHabits[] = {
     { OBJECT_BOJ, ACTOR_EN_GINKO_MAN, Habit_Banker, HABIT_STAYS },
     { OBJECT_BOJ, ACTOR_EN_SUTTARI, Habit_Sakon, 0 },
     { OBJECT_BOJ, ANYONE, Habit_Juggler, HABIT_MANY },
+    { OBJECT_DOG, ACTOR_EN_INVADEPOH, Habit_Dog, HABIT_STAYS | HABIT_MANY }, // (Romani's, drawn like anyone else)
     { OBJECT_DOG, ANYONE, Habit_Dog, HABIT_STAYS | HABIT_MANY | HABIT_LAID },
     { OBJECT_AL, ANYONE, Habit_Aroma, 0 },
     { OBJECT_AND, ANYONE, Habit_Bride, 0 },

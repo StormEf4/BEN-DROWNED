@@ -62,7 +62,7 @@ void Ben_ChaosActorUpdate(struct PlayState* play, struct Actor* actor); // after
 s32 Ben_ChaosActorDraw(struct PlayState* play, struct Actor* actor);    // before each draws: CHAOS_* flags
 // After it's drawn, if Ben_ChaosActorDraw gave any flags: its face, and the fog back
 void Ben_ChaosActorDrawEnd(struct PlayState* play, struct Actor* actor, s32 drawn);
-// Every skeleton joint the game draws (z_skelanime.c) in place of Matrix_TranslateRotateZYX
+// Every skeleton joint the game draws (z_skelanime.c, z_sub_s.c) in place of Matrix_TranslateRotateZYX
 void Ben_ChaosLimb(struct Actor* actor, s32 limbIndex, Vec3f* pos, Vec3s* rot);
 #define BEN_CHAOS_LIMB(actor, limbIndex, pos, rot)     \
     do {                                               \

@@ -13,13 +13,14 @@
  *    game thinks they are and which way they face isn't touched: the pirates and the palace guards can still be
  *    sneaked past. A few of them really do come closer while you can't see them. Get one of those right behind you
  *    and it grabs you: a scream, a red flash, half a heart (never the last), and when you turn round it's back where
- *    it belongs. The handful of NPCs with no habit (they aren't people) just turn to watch you, and come closer.
- *  - The monsters' bodies (Ben_ChaosLimb, hooked into every skeleton the game draws, z_skelanime.c): everything above
- *    the waist far too long, and the neck snapped so the head lies on the shoulder, or cocked, or swollen half as big
- *    again. The head is whichever joint is nearest to where it looks from (its focus), found as it's drawn and used
- *    from the next frame on. They lean and sway, each by its own amount; every so often a spasm wrenches them about
- *    for a few frames, each joint on its own; and (Screen flashes on) once in a long while they're hanging upside
- *    down for a frame.
+ *    it belongs. What the game files with the people but isn't anybody (the lottery shop, the gongs, the gold
+ *    skulltulas) has no habit, and is left where it is: only the look of it changes.
+ *  - The monsters' bodies (Ben_ChaosLimb, hooked into every skeleton the game draws, z_skelanime.c and z_sub_s.c):
+ *    everything above the waist far too long, and the neck snapped so the head lies on the shoulder, or cocked, or
+ *    swollen half as big again. The head is whichever joint is nearest to where it looks from (its focus), found as
+ *    it's drawn and used from the next frame on. They lean and sway, each by its own amount; every so often a spasm
+ *    wrenches them about for a few frames, each joint on its own; and (Screen flashes on) once in a long while they're
+ *    hanging upside down for a frame.
  *  - What the monsters do: while you can't see them they close in. While you can, they stop dead now and then and just
  *    watch you, and now and then they're suddenly much closer than they were, with a groan.
  * Nobody goes further than a little way from where they belong (people less than monsters), so whoever the game needs
@@ -32,11 +33,7 @@
 #include "ben/ben.h"
 #include "global.h"
 
-#define CHAOS_WATCH_DIST 1000.0f    // people this close all turn to watch you
-#define CHAOS_PERSON_CHANCE 0.012f  // each frame a person is out of sight, this likely it's a step closer (~4 s)
-#define CHAOS_PERSON_STEP 70.0f     // that far
-#define CHAOS_PERSON_NEAREST 60.0f  // and never nearer than this
-#define CHAOS_PERSON_LEASH 450.0f   // or further than this from where it belongs
+#define CHAOS_PERSON_LEASH 450.0f   // nobody goes further than this from where they belong
 #define CHAOS_MONSTER_CHANCE 0.025f // a monster out of sight: this likely, each frame (~2 s)
 #define CHAOS_MONSTER_STEP 90.0f
 #define CHAOS_MONSTER_NEAREST 150.0f
@@ -626,36 +623,18 @@ void Ben_ChaosActorUpdate(PlayState* play, Actor* actor) {
     mind = Ben_ChaosMind(play, actor);
     if (mind != NULL) {
         Ben_ChaosPerson(play, mind, busy);
-        if ((actor->category != ACTORCAT_ENEMY) || (mind->habit->flags & HABIT_STAYS)) {
+        if (mind->habit->flags & HABIT_STAYS) {
             return;
         }
     }
-    if (busy || (actor == player->talkActor) || actor->isLockedOn) {
+    // Now the monsters. An NPC with no habit isn't anybody, and turning it to face you can break it: the lottery shop
+    // only opens if it's facing exactly the way it was put
+    if ((actor->category != ACTORCAT_ENEMY) || busy || (actor == player->talkActor) || actor->isLockedOn) {
         return;
     }
     seen = Ben_ChaosInView(actor);
     walks = (actor->gravity < 0.0f) && (actor->bgCheckFlags & BGCHECKFLAG_GROUND); // nothing rooted, nothing flying
-
-    if (actor->category == ACTORCAT_NPC) {
-        if (actor->xzDistToPlayer < CHAOS_WATCH_DIST) {
-            actor->shape.rot.y = actor->yawTowardsPlayer;
-        }
-        if (seen) {
-            return;
-        }
-        if (walks && (Rand_ZeroOne() < CHAOS_PERSON_CHANCE) &&
-            Ben_ChaosCloser(play, actor, CHAOS_PERSON_STEP, CHAOS_PERSON_NEAREST, CHAOS_PERSON_LEASH)) {
-            Actor_PlaySfx(actor, NA_SE_PL_WALK_GROUND);
-        }
-        if ((sChaosGrabWait == 0) && (player->rideActor == NULL) && (actor->xzDistToPlayer < CHAOS_GRAB_DIST) &&
-            (fabsf(actor->playerHeightRel) < CHAOS_GRAB_HIGH) && (Rand_ZeroOne() < CHAOS_GRAB_CHANCE)) {
-            Ben_ChaosGrab(play, actor);
-        }
-        return;
-    }
-
-    // A monster
-    if ((actor->category != ACTORCAT_ENEMY) || (actor->colChkInfo.health == 0) || !walks) {
+    if ((actor->colChkInfo.health == 0) || !walks) {
         return;
     }
     if (!seen) {

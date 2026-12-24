@@ -5,6 +5,7 @@
 
 #include "global.h"
 #include "overlays/actors/ovl_En_Door/z_en_door.h"
+#include "ben/ben.h" // BEN: Chaos Mode
 
 s16 sPathDayFlags[] = { 0x40, 0x20, 0x10, 8, 4, 2, 1, 0 };
 
@@ -64,7 +65,7 @@ Gfx* SubS_DrawTransformFlexLimb(PlayState* play, s32 limbIndex, void** skeleton,
     newDList = limbDList = limb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &newDList, &pos, &rot, actor, &gfx)) {
-        Matrix_TranslateRotateZYX(&pos, &rot);
+        BEN_CHAOS_LIMB(actor, limbIndex, &pos, &rot); // BEN: Chaos Mode
         Matrix_Push();
 
         transformLimbDraw(play, limbIndex, actor, &gfx);
@@ -130,7 +131,7 @@ Gfx* SubS_DrawTransformFlex(PlayState* play, void** skeleton, Vec3s* jointTable,
     limbDList = rootLimb->dList;
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, 1, &newDList, &pos, &rot, actor, &gfx)) {
-        Matrix_TranslateRotateZYX(&pos, &rot);
+        BEN_CHAOS_LIMB(actor, 1, &pos, &rot); // BEN: Chaos Mode
         Matrix_Push();
 
         transformLimbDraw(play, 1, actor, &gfx);
