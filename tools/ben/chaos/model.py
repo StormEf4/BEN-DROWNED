@@ -844,8 +844,9 @@ class Model:
                 self.paint(limb).tris += [[v[j][0], v[j + x][1 - x], v[j + 1][1]] for j in (0, 1) for x in (0, 1)]
 
     def eyeball(self, at, r=0.09, look=(0, 0), iris=(60, 70, 80), pupil=0.35, iris_r=0.45, white=WHITE, vein=(120, 20, 20),
-                out=0.35, fr=None, limb=None, seg=7, sore=0.8):
-        """An eye without its lids, sticking out by `out` of its radius. look: where it is turned, in degrees."""
+                out=0.35, fr=None, limb=None, seg=7, sore=0.8, closed=True):
+        """An eye without its lids, sticking out by `out` of its radius. look: where it is turned, in degrees. closed:
+        whether it gets a back when it needs one."""
         fr = fr or self.hd
         q = fr.surface(at)
         limb = limb if limb is not None else self.holds(fr, q)
@@ -877,6 +878,12 @@ class Model:
         rings.append(ring(disc, [white]))
         for a, b in zip(rings, rings[1:]):
             band(a, b)
+        skin = fr.hit(q[0], q[1])
+        if closed and skin and abs(skin[0] - q[2]) < 0.1:  # on it, and not in a hole
+            edge = [(p[2], fr.hit(p[0], p[1])) for p in (fr.to(v.p) for v in rings[0])]
+            if any(not hit or z > hit[0] + 0.045 for z, hit in edge):  # and not all of its edge is in it: it has a back
+                end = self.dot(fr.out(add(c, mul(f, -0.8 * r))), lerp(vein, BLACK, 0.6), limb, rings[0][0].keep)
+                g.tris += [[end, rings[0][(i + 1) % seg], rings[0][i]] for i in range(seg)]
         # The iris darkest at its edge, with the light on it
         e = ring(disc, [mul(iris, 0.4)], 1.02)
         i = ring(disc * max(pupil, 0.12), [lerp(iris, WHITE, 0.18) if pupil else iris], 1.05 + 0.12 * iris_r)
@@ -887,8 +894,17 @@ class Model:
             n = unit(add(f, add(mul(x, -0.3 * iris_r - 0.1), mul(y, 0.45 * iris_r + 0.1))))
             n = add(c, mul(n, r * (1.1 + 0.12 * iris_r)))
             k = r * (0.09 + 0.12 * iris_r)
-            g.tris.append([self.dot(fr.out(add(n, add(mul(x, k * u), mul(y, k * w)))), (255, 255, 255), limb)
-                           for u, w in ((-1, 0.2), (0.5, -0.9), (0.7, 0.9))])
+            glint = [add(n, add(mul(x, k * u), mul(y, k * w))) for u, w in ((-1, 0.2), (0.5, -0.9), (0.7, 0.9))]
+            if r > 0.3:  # on one that big it would hang in the air: it follows the slope of the iris
+                a, b = math.radians(disc * max(pupil, 0.12)), math.radians(disc)
+                ka, kb = 1.05 + 0.12 * iris_r, 1.02
+                for i, p in enumerate(glint):
+                    fwd = dot(sub(p, c), f)
+                    side = math.sqrt(max(0.0, length(sub(p, c)) ** 2 - fwd * fwd)) / r
+                    t = (side - ka * math.sin(a)) / (kb * math.sin(b) - ka * math.sin(a))
+                    level = ka * math.cos(a) + max(0.0, t) * (kb * math.cos(b) - ka * math.cos(a))
+                    glint[i] = add(p, mul(f, min(0.0, r * level + 0.02 - fwd)))
+            g.tris.append([self.dot(fr.out(p), (255, 255, 255), limb) for p in glint])
         if sore and q[2] == fr.surface(at[:2])[2]:
             self.stains.append(Stain(Pit(fr, q, r * 0.95, r * 0.95), lerp(vein, BLACK, 0.72), sore, 0.9))
 
@@ -1112,18 +1128,26 @@ class Model:
                 self.touched.add(key(p))
 
     def fingers(self, n=4, long=0.5, r=0.028, col=None, spread=0.9, hook=0.25, which=(0, 1), joints=True,
-                claw=(34, 24, 22)):
-        """Fingers as long as you like, from the ends of its hands. Of its own skin and clawed, or all in a colour."""
+                claw=(34, 24, 22), up=0.72, on=None):
+        """Fingers as long as you like, from the ends of its hands. Of its own skin and clawed, or all in a colour.
+        up: how far along the hand they start. on: a joint and what the picture on its hand is called, where the hand
+        is one piece with more than itself."""
         hd = self.hd
-        for a in which:
-            if a >= len(self.hands):
+        for a in which if on is None else (0,):
+            if on is None and a >= len(self.hands):
                 continue
-            i = self.hands[a]
+            i = self.hands[a] if on is None else self.limb(on[0])
             j = self.o.limbs[i].j
-            tris = self.flesh(i)
+            tris = self.flesh(i) if on is None else [t for m in self.meshes({i}) for g in m.groups if on[1] in str(g.tex)
+                                                     for t in g.tris if all(v.limb == i for v in t)]
             vs = [v.p for t in tris for v in t]
             if not vs:
                 continue
+            if on:  # its wrist: where the hand meets the rest
+                rest = {key(v.p) for m in self.meshes({i}) for g in m.groups if on[1] not in str(g.tex)
+                        for t in g.tris for v in t}
+                edge = [p for p in vs if key(p) in rest] or [j]
+                j = mul([sum(p[k] for p in edge) for k in range(3)], 1 / len(edge))
             c = mul([sum(p[k] for p in vs) for k in range(3)], 1 / len(vs))
             ax = unit(sub(c, j), (0, -1, 0))
             far = max(dot(sub(p, j), ax) for p in vs)
@@ -1133,7 +1157,7 @@ class Model:
             w = max(abs(dot(sub(p, c), side)) for p in vs) * 0.75
             palm = cross(ax, side)
             palm = palm if dot(palm, sub([0, 0, 0], sub(c, self.bd.c))) > 0 else mul(palm, -1)
-            root = add(j, mul(ax, 0.72 * far))
+            root = add(j, mul(ax, up * far))
             skin = None
             if not col:
                 mine = {id(t) for t in tris}
@@ -1150,8 +1174,8 @@ class Model:
                 s = (2 * k / (n - 1) - 1) if n > 1 else 0
                 ln = long * hd.h * self.rnd.uniform(0.8, 1.15)
                 b = add(root, mul(side, s * w))
-                b = min((p for t in tris for _, p in dots(t)), key=lambda p: length(sub(p, b)))
-                b = lerp(b, c, 0.12)  # its root just under the skin
+                b, t = min(((p, t) for t in tris for _, p in dots(t)), key=lambda x: length(sub(x[0], b)))
+                b = snug(b, lerp(b, c, 0.12), t, tris, r * hd.h)  # its root just under the skin
                 d = unit(add(ax, mul(side, s * spread * 0.4)))
                 m = add(b, add(mul(d, ln * 0.6), mul(palm, -hook * 0.3 * ln)))
                 e = add(b, add(mul(d, ln), mul(palm, hook * ln)))
@@ -1284,9 +1308,9 @@ class Model:
         self.copy(self.skull, to, self.head if limb is None else limb,
                   (lambda p: hd.to(p)[2] > front) if front is not None else None)
 
-    def extra_arms(self, d=(0, -0.3, 0), which=(0, 1), k=1.0, roll=0):
-        """Its arms again, d (chest units) from the first: dead, and held by whatever they come out of there. Call it
-        after long_arms."""
+    def extra_arms(self, d=(0, -0.3, 0), which=(0, 1), k=1.0, roll=0, deep=0.05):
+        """Its arms again, d (chest units) from the first: dead, and held by whatever they come out of there, their
+        shoulders that deep under its skin. Call it after long_arms."""
         bd = self.bd
         for a in which:
             if a >= len(self.arms):
@@ -1299,7 +1323,7 @@ class Model:
                              key=lambda x: x[0])
             limb = self.peg(hit)
             mid = [bd.c[0], at[1], bd.c[2]]
-            root = add(at, mul(unit(sub(mid, at)), 0.05 * bd.h))  # its shoulder just under the skin
+            root = add(at, mul(unit(sub(mid, at)), deep * bd.h))
 
             def to(p, nrm):
                 v = p if nrm else mul(sub(p, j), k)
@@ -1329,8 +1353,8 @@ class Model:
                   limbs=[p.limb] * 2, sore=0)
         return p
 
-    def spines(self, n=6, long=0.22, r=0.035, col=BONE, fr=None, y=(0.45, -0.4), lean=0.4):
-        """Its backbone through its back, each of them held by the skin it's come through."""
+    def spines(self, n=6, long=0.22, r=0.035, col=BONE, fr=None, y=(0.45, -0.4), lean=0.4, deep=0.1):
+        """Its backbone through its back, each of them held by the skin it's come through, from that deep under it."""
         v = (fr or self.all).view(180)
         for i in range(n):
             h = y[0] + (y[1] - y[0]) * i / max(1, n - 1)
@@ -1339,7 +1363,7 @@ class Model:
                 continue
             p = [0, h, hit[0]]
             ln = long * (0.6 + 0.8 * math.sin(math.pi * (i + 0.7) / (n + 0.4)))
-            self.horn([add(p, [0, 0, -0.1]), add(p, [0, lean * ln, ln])], [r, 0], col, fr=v, n=3, limbs=[self.peg(hit)] * 2)
+            self.horn([add(p, [0, 0, -deep]), add(p, [0, lean * ln, ln])], [r, 0], col, fr=v, n=3, limbs=[self.peg(hit)] * 2)
 
     # ---- what the years and whatever did this have added ---------------------------------------------------------------
     def veins(self, at, n=5, long=0.2, col=(46, 8, 26), wide=0.008, fr=None, arc=(0, 360)):
@@ -1485,7 +1509,15 @@ class Model:
             ps = [self.hd.to(v.p) for v in self.o.verts({h}) if not v.keep]
             if ps:
                 c = [sum(p[k] for p in ps) / len(ps) for k in range(3)]
-                self.eyeball([c[0], c[1], max(p[2] for p in ps)], r, (0, 0), iris, limb=h, out=0.7, seg=6, **kw)
+                palm = self.hd.view()
+                palm.limbs = {h}
+                hit = palm.hit(*c[:2])
+                if hit:
+                    c[2] = hit[0]
+                else:  # (it holds something) on what shows of it nearest to there
+                    c = min((mul(add(add(f[4], f[5]), f[6]), 1 / 3) for f in palm.faces() if not f[9][0].keep),
+                            key=lambda q: math.hypot(q[0] - c[0], q[1] - c[1]), default=c)
+                self.eyeball(c[:2] if hit else c, r, (0, 0), iris, fr=palm, limb=h, out=0.7, seg=6, **kw)
 
     def nails(self, pts, long=0.16, r=0.018, col=(150, 150, 160), fr=None):
         """Things driven into it."""
@@ -1764,6 +1796,45 @@ def dots(t):
         for j in range(6 - i):
             w = (i / 5, j / 5, (5 - i - j) / 5)
             yield w, [t[0].p[k] * w[0] + t[1].p[k] * w[1] + t[2].p[k] * w[2] for k in range(3)]
+
+
+def around(p, tris):
+    """How far round a point they close: 1 inside something whole, 0 outside it, between the two where it has a hole."""
+    s = 0.0
+    for t in tris:
+        a, b, c = (sub(v.p, p) for v in t)
+        x, y, z = length(a), length(b), length(c)
+        s += math.atan2(dot(a, cross(b, c)), x * y * z + dot(a, b) * z + dot(b, c) * x + dot(c, a) * y)
+    return abs(s) / (2 * math.pi)
+
+
+def off_skin(p, tris):
+    """How far a point is from the nearest of them."""
+    best = 1e9
+    for t in tris:
+        a, b, c = (v.p for v in t)
+        n = unit(cross(sub(b, a), sub(c, a)))
+        d = dot(sub(p, a), n)
+        q = sub(p, mul(n, d))
+        if abs(d) < best and all(dot(cross(sub(v, u), sub(q, u)), n) >= 0 for u, v in ((a, b), (b, c), (c, a))):
+            best = abs(d)
+        for u, v in ((a, b), (b, c), (c, a)):
+            e = sub(v, u)
+            k = max(0.0, min(1.0, dot(sub(p, u), e) / (dot(e, e) or 1.0)))
+            best = min(best, length(sub(p, add(u, mul(e, k)))))
+    return best
+
+
+def snug(at, want, t, tris, r):
+    """Where what grows from the skin at `at` (on t, one of tris) is to start, if it's r thick there: at want, if it's
+    under the skin there. If not (a thumb has air on both sides), straight into the flesh from where it comes out."""
+    if around(want, tris) > 0.5 or off_skin(want, tris) < 0.35 * r:
+        return want
+    n = unit(cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p)))
+    ways = [add(at, mul(n, s * r * k)) for k in (0.5, 1.0, 1.5, 2.0) for s in (-1, 1)]
+    mid = [sum(v.p[k] for v in t) / 3 for k in range(3)]  # (if it's open, or only a sheet: in from its edge at least)
+    return max([(min(off_skin(p, tris), r) - 0.1 * length(sub(p, at)), p) for p in ways if around(p, tris) > 0.5]
+               or [(0, lerp(at, mid, 0.4))])[1]
 
 
 def left_of(p, q, v):

@@ -66,11 +66,11 @@ def anjus_mother(m):  # eyes sewn shut above a smile cut to the ears
     m.fingers(4, 0.45)
     m.stitch((-0.2, 0.28), (-0.16, -0.62), 9, 0.1, 0.02, fr=m.all)  # she was opened, and there was room
     m.drips((-0.17, -0.3), 3, 0.5, wide=0.022, spread=0.08, fr=m.all)
-    for s in (-1, 1):  # her needles
-        m.horn([[-s * 0.36, 0.46, -0.16], [s * 0.4, 0.72, -0.1]], [0.014, 0.012], (176, 176, 186), n=3, limbs=[m.head] * 2, sore=0)
+    for s in (-1, 1):  # her needles, through her bun
+        m.horn([[-s * 0.42, 0.46, -0.86], [s * 0.46, 0.76, -0.7]], [0.014, 0.012], (176, 176, 186), n=3, limbs=[m.head] * 2, sore=0)
 
 
-@npc("bal", 750, None, 0.194, -0.344, torso=2, arms=[(10, 12, 13), (17, 19, 20)])
+@npc("bal", 750, None, 0.194, -0.344, torso=2, arms=[(9, 10, 12), (16, 17, 19)])
 def tingle(m):  # all grin
     m.squeeze(1.25, -0.5, -0.2)
     m.stare("blank")
@@ -103,7 +103,7 @@ def guard(m):  # nothing under the helmet but a mouth, the wrong way up
         m.spark((x, y, m.hd.surface((x, y))[2] + 0.02), r, RED)
 
 
-@npc("cs", 754, (0, -0.446), 0.232, -0.321)
+@npc("cs", 754, (0, -0.446), 0.232, -0.321, arms=[(12, 13, 16), (9, 10, 11)])
 def bomber(m):  # a little boy with somebody else's teeth
     m.scale_head(1.25)
     m.waste(0.72, -0.1, 0.5)
@@ -135,7 +135,7 @@ def carpenter(m):  # a hole bored through his face
 def mamamu(m):  # her hair has a face of its own
     m.stare("white", 0.3)
     m.jaw(1.25)
-    m.second_head([0, 0.6, 0.14], 0.75, front=-0.22)
+    m.second_head([0, 0.82, -0.56], 0.75, pitch=20, front=-0.22)
     m.long_arms(1.25)
     m.fingers(4, 0.5, col=(60, 40, 34))
     for e in m.eyes:
@@ -260,16 +260,16 @@ def dog(m):  # split down the middle of its head
         m.eyeball((x, y), 0.045, (x * 120, 10), (150, 20, 10), out=0.6, seg=6)
     m.tongue(p, 0.4, 0.05, curl=0.06)
     top = m.bd.view(0, 90)
-    for i in range(6):
-        y = 0.4 - 0.16 * i
+    top.limbs = m.body
+    for i in range(6):  # its backbone, from the neck to the tail
+        y = 0.48 + 0.19 * i
         z = top.surface((0, y))[2]
-        m.horn([[0, y, z - 0.08], [0, y - 0.1, z + 0.28]], [0.045, 0], BONE, n=3, fr=top)
+        m.horn([[0, y, z - 0.08], [0, y + 0.1, z + 0.28]], [0.045, 0], BONE, n=3, fr=top)
     for s in (-1, 1):  # it never uses these six
         for i in range(3):
             y = 0.3 - 0.3 * i
-            z = top.surface((s * 0.1, y))[2]
-            m.horn([[s * 0.08, y, z - 0.08], [s * 0.6, y + 0.12 - 0.1 * i, z + 0.4], [s * 0.95, y + 0.1 - 0.16 * i, z + 0.1],
-                    [s * 1.15, y + 0.05 - 0.2 * i, z - 0.8]], [0.06, 0.05, 0.035, 0], (40, 34, 32), n=3, fr=top)
+            m.horn([[s * 0.08, y, -0.08], [s * 0.6, y + 0.12 - 0.1 * i, 0.4], [s * 0.95, y + 0.1 - 0.16 * i, 0.1],
+                    [s * 1.15, y + 0.05 - 0.2 * i, -0.8]], [0.06, 0.05, 0.035, 0], (40, 34, 32), n=3, fr=top, limbs=[m.torso] * 4)
         side = m.bd.view(90 * s)  # nor has it been fed
         for i in range(4):
             x = -0.2 + 0.13 * i
@@ -309,7 +309,7 @@ def bride(m):  # the veil hides that her face opens like a door
     m.bib(0.8, 0.9, 0.2, (90, 0, 8), n=5)
     m.drips((0, -0.45), 3, 0.2, spread=0.08)
     m.fingers(4, 0.6)
-    m.legs(2, 1.0, 0.032, (226, 220, 214), 0.6, step=0.4)  # that's what the veil's for
+    m.legs(2, 1.1, 0.032, (226, 220, 214), 0.34, m.bd, 0.24)  # that's what the veil's for
 
 
 @npc("bba", 1224, None, 0.19, -0.33)
@@ -351,7 +351,7 @@ def bomb_man(m):  # the fuse has been lit inside his head
     for a, b in (((-0.02, 0.32), (-0.2, -0.1)), ((0.05, 0.28), (0.18, -0.16)), ((0.0, 0.0), (0.05, -0.42))):
         m.crack(a, b, 4, 0.022, (255, 120, 20), fr=m.all)
     m.stain((0, 0.02), 0.2, 0.36, (16, 8, 6), 0.85, m.all)
-    m.extra_arms((0.02, -0.32, 0.03), roll=20)  # it takes four to roll them
+    m.extra_arms((0.0, -0.3, 0.12), roll=20, deep=0.25)  # it takes four to roll them
 
 
 @npc("bg", 1105, (0, -0.031), 0.177, -0.292, torso=3, arms=[(11, 12, 13), (7, 8, 9)])
@@ -466,7 +466,7 @@ def curiosity_man(m):  # he sells eyes
     m.grin(p, 6, rough=0.3)
     m.fingers(5, 0.7, 0.03)
     m.palm_eyes(0.1, (90, 60, 20))
-    for i, (x, y) in enumerate(((-0.1, 0.24), (0.1, 0.12), (-0.08, -0.02), (0.06, -0.18), (-0.04, -0.34))):
+    for i, (x, y) in enumerate(((-0.1, 0.24), (-0.02, 0.1), (-0.08, -0.04), (0.06, -0.18), (-0.04, -0.34))):
         m.eyeball((x, y), 0.062, (0, 0), ((60, 90, 160), (90, 60, 20), (40, 110, 50))[i % 3], out=0.6, fr=m.all, seg=6)
 
 
@@ -512,17 +512,20 @@ def toilet_hand(m):  # it can see you in there
     m.boils(((0.12, 0.42, 1.3), (0.02, 0.24), (0.2, 0.12), (0.92, 0.5, 1.2), (0.86, 0.02), (0.36, 0.56)), 0.07)
 
 
-@npc("fu", 1455, (0, 0.221), 0.089, -0.226)
+@npc("fu", 1455, (0, 0.221), 0.089, -0.226, arms=[(11, 12, 13)])
 def guru_guru(m):  # round and round and round
     m.stare("pin", 0.3)
     m.refine((0, -0.1), 0.3, 0.1)
     m.swirl((0, -0.12), 0.34, 150)
     m.fingers(4, 0.4)
+    m.fingers(4, 0.4, on=(9, "Fingers"))  # (his left arm is one piece with the music box)
     for i in range(6):  # they've gone round with the rest of it
         a, k = i * 1.05, 0.08 + 0.045 * i
         m.eyeball((math.cos(a) * k, -0.12 + math.sin(a) * k), 0.028 + 0.004 * i, (0, 0), (20, 20, 20), out=0.6, seg=5)
     m.long_arms(1.25)
-    m.spines(5, 0.22)
+    for v in {id(v): v for t in m.flesh(m.limb(10)) for v in t}.values():
+        v.p = [v.p[0] + 600, *v.p[1:]]  # (a scrap of blue hangs in the air by his elbow, in the game too: into the box)
+    m.spines(3, 0.25, y=(0.08, -0.26))
     z = m.hd.surface((0, -0.12))[2]
     turns = [(i * 0.8, 0.03 + 0.017 * i) for i in range(16)]
     m.horn([[0, -0.12, z - 0.05]] + [[math.sin(a) * k, -0.12 - math.cos(a) * k, z + 0.05 + 0.4 * k] for a, k in turns],
@@ -568,7 +571,7 @@ def mayor(m):  # so many meetings that he has more mouths than eyes
     m.fingers(4, 0.5)
 
 
-@npc("bai", 923, (0, -0.158), 0.25, -0.303, arms=[(10, 12, 13), (16, 18, 19)])
+@npc("bai", 923, (0, -0.158), 0.25, -0.303, arms=[(10, 12, 13), (15, 16, 18, 19)])
 def viscen(m):  # there is no one in the armour
     m.waste(0.66, -0.35, 0.5)
     p = m.pit((0, -0.17), 0.27, 0.33, depth=0.5, sides=10, rim=(16, 8, 8))
@@ -648,7 +651,8 @@ def gorman_brother(m):  # his moustache is legs, and the horse is inside him
     for s in (-1, 1):
         for i in range(4):
             y = -0.17 - 0.035 * i
-            m.horn([[s * 0.04, y, 0.3], [s * (0.3 + 0.03 * i), y + 0.16 - 0.05 * i, 0.38], [s * (0.5 - 0.04 * i), y - 0.2, 0.3]],
+            z = m.hd.surface((s * 0.04, y))[2]
+            m.horn([[s * 0.04, y, z - 0.03], [s * (0.3 + 0.03 * i), y + 0.16 - 0.05 * i, 0.38], [s * (0.5 - 0.04 * i), y - 0.2, 0.3]],
                    [0.022, 0.018, 0], (30, 16, 10), n=3)
     p = m.pit((0, -0.33), 0.1, 0.05, depth=0.1)
     m.fangs(p, 8, 0.04, 0.014)
@@ -816,8 +820,8 @@ def moon_gazer(m):  # he's looked up at it for so long that he has its face. And
         m.pit((x, y), r, r * 0.8, depth=0.04, sides=6, rim=(120, 112, 80), deep=(70, 60, 40), lip=1.6, sore=0.4)
     m.crack((0.02, 0.28), (-0.06, 0.1), 5, 0.012)
     m.long_arms(1.3)
-    m.extra_arms((0.0, -0.3, 0.0), roll=-25)
-    m.extra_arms((0.0, -0.6, 0.05), roll=-50)
+    m.extra_arms((0.0, -0.3, 0.0), roll=-25, deep=0.3)
+    m.extra_arms((0.0, -0.6, 0.05), roll=-50, deep=0.2)
     m.fingers(4, 0.4)
     m.legs(3, 1.0, 0.045, (40, 30, 20), 0.3)
     for x, y, r in ((-0.08, 0.17, 0.03), (0.08, 0.17, 0.03), (-0.17, 0.14, 0.024), (0.17, 0.14, 0.024)):
@@ -971,9 +975,9 @@ def burly_man(m):  # the hair has closed over him
     m.stare("blank")
     for i in range(14):
         a = m.rnd.uniform(-1.0, 1.0)
-        x = 0.24 * a
+        x = 0.19 * a
         z = m.hd.surface((x, 0.1))[2]
-        m.horn([[x, 0.14, z - 0.02], [x * 1.1, -0.05, z + 0.06], [x * 1.2 + 0.03, -0.35, z + 0.05]], [0.022, 0.02, 0], HAIR, n=3)
+        m.horn([[x, 0.14, z - 0.02], [x * 1.3, -0.05, z + 0.06], [x * 1.5 + 0.03, -0.35, z + 0.05]], [0.022, 0.02, 0], HAIR, n=3)
     m.spark((0.09, -0.02, m.eyes[1][2] + 0.05), 0.012, RED)
     m.long_arms(1.35)
     m.fingers(4, 0.35, 0.03, col=(60, 44, 24))
@@ -1028,7 +1032,7 @@ def gallery_man(m):  # a bull's-eye
     m.grin(q, 7, meet=0.4, rough=0.3)
 
 
-@npc("tk", 1515, None, 0.227, -0.227)
+@npc("tk", 1515, None, 0.227, -0.227, arms=[(12, 13, 14), (9, 10, 11)])
 def dampe(m):  # he dug, and something dug back
     m.eyeball(m.eyes[0], 0.15, (-15, -20), (140, 130, 40), out=1.0)
     m.pit(m.eyes[1][:2], 0.13, 0.12, depth=0.25)
@@ -1084,7 +1088,7 @@ def grog(m):  # the chicks have hatched
     for x, y in ((-0.1, 0.0), (0.05, 0.06), (0.12, -0.08), (-0.02, -0.12)):  # and there are more to come
         m.eyeball((x, y), 0.07, (0, 0), (226, 214, 190), pupil=0, iris_r=0.3, white=(226, 214, 190), out=0.7, fr=m.bd, seg=6,
                   limb=m.torso)
-    m.spines(5, 0.3, 0.04, (220, 210, 180))
+    m.spines(5, 0.3, 0.04, (220, 210, 180), y=(0.45, -0.17))
     for a, side in zip(m.arms, (-1, 1)):  # he's coming into feather
         for k, i in enumerate(a[:2]):
             lb = m.o.limbs[i]
@@ -1105,7 +1109,7 @@ def monkey(m):  # a man's mouth
     p = m.pit((0, -0.3), 0.32, 0.12, bend=0.06, depth=0.16)
     m.grin(p, 9, gum=(120, 30, 30))
     m.long_arms(1.5)
-    m.extra_arms((0.05, -0.3, 0))
+    m.extra_arms((0.05, -0.3, 0), deep=0.16)
     q = m.pit((0, 0.2), 0.24, 0.09, bend=0.14, depth=0.12, fr=m.all)
     m.grin(q, 8)
     m.fingers(4, 0.6, 0.035)
@@ -1117,7 +1121,7 @@ def monkey(m):  # a man's mouth
 @npc("tro", 1512, None, 0.336, -0.227)
 def rooster(m):  # it saw what was coming
     for e, s in zip(m.eyes, (-1, 1)):
-        m.eyeball(e, 0.2, (s * 20, 0), (190, 30, 10), pupil=0.3, out=0.8)
+        m.eyeball(e, 0.2, (s * 20, 0), (190, 30, 10), pupil=0.3, out=0.8, closed=False)  # (they're seen from inside too)
     m.slide((0, -0.3), (0.3, 0.3, 0.6), (0, -0.3, 0.2))
     m.eyeball((0.0, 0.2), 0.13, (0, 0), (190, 30, 10), pupil=0.3, out=0.7)
     for i in range(5):
@@ -1199,8 +1203,10 @@ def deku_princess(m):  # somebody has been playing with her
 @npc("dno", 1009, None, 0.157, -0.357)
 def deku_king(m):  # a crown of eyes, and a royal appetite
     m.joined = True  # his face is part of him
+    dark = m.hd.view()
+    dark.limbs |= {m.limb(9), m.limb(31)}
     for x, y, r in ((-0.3, 0.16, 0.05), (0.3, 0.16, 0.05), (-0.12, 0.2, 0.06), (0.12, 0.2, 0.06), (0, 0.1, 0.05), (0, 0.3, 0.04)):
-        m.eyeball((x, y), r, (0, -10), (255, 40, 10), white=(255, 170, 40), vein=(120, 30, 0), pupil=0.4, out=0.6, seg=6)
+        m.eyeball((x, y), r, (0, -10), (255, 40, 10), white=(255, 170, 40), vein=(120, 30, 0), pupil=0.4, out=0.6, fr=dark, seg=6)
     q = m.pit((0, -0.1), 0.26, 0.12, bend=0.06, depth=0.18, fr=m.bd)
     m.fangs(q, 14, 0.09, 0.024, (210, 170, 90))
     m.tongue(q, 0.55, 0.06, (120, 40, 20), curl=0.16, fwd=0.2)
@@ -1237,7 +1243,7 @@ def chamber_guard(m):  # hollow, and the thing inside has more legs than it did
         m.crack(e[:2], (e[0] * 1.9, e[1] * 1.7), 3, 0.014, fr=back)
 
 
-@npc("dnt", 3600, (-0.36, 0.36), 0.08, -0.36, head=9, torso=2, arms=[(13, 14, 15), (18, 19, 20)])
+@npc("dnt", 3600, (-0.36, 0.36), 0.08, -0.36, head=9, torso=2, arms=[(13, 14, 17), (18, 19, 20)])
 def business_scrub(m):  # everything has a price, and he takes it in bites
     m.hd.limbs -= {m.limb(n) for n in (*range(12, 23), 27)}  # (his arms and his bags hang from his head)
     p = m.pit((0, -0.56), 0.4, 0.12, bend=0.12, depth=0.26, sides=12)
@@ -1258,7 +1264,7 @@ def business_scrub(m):  # everything has a price, and he takes it in bites
 
 @npc("fr", 812, (0, 0.275), 0.275, -0.375, arms=[(10, 11, 12), (13, 14, 15)])
 def frog(m):  # it has a man's hands and a man's teeth
-    m.fingers(4, 0.6, 0.04)
+    m.fingers(4, 0.6, 0.04, up=0.35)  # (its own are cut out of paper)
     p = m.pit((0, -0.36), 0.36, 0.09, bend=0.06, depth=0.2)
     m.grin(p, 12)
     m.tongue(p, 0.8, 0.07, (190, 70, 80), 0.3, 0.3)
@@ -1276,7 +1282,7 @@ def beaver(m):  # he has bitten through his own chin
         m.horn([[x, -0.2, z - 0.05], [x * 1.4, -0.55, z + 0.1], [x * 2.4, -1.0, z - 0.05]], [0.06, 0.05, 0], (226, 206, 130), n=4)
     for e, k in zip(m.eyes, (-1, 1)):
         m.eyeball(e, 0.15, (k * 30, 0), (120, 10, 10), pupil=0.3, out=0.7)
-    m.eyeball((0, 0.2), 0.1, (0, 0), (120, 10, 10), pupil=0.3, out=0.7)
+    m.eyeball((0, 0.16), 0.1, (0, 0), (120, 10, 10), pupil=0.3, out=0.7)
     m.drips((0, -0.3), 5, 0.3, spread=0.14)
     m.spines(6, 0.3, 0.05)
     ring = m.on(16)  # it won't let him sink
@@ -1363,9 +1369,9 @@ def cremia_cart(m):  # she has not looked at the road for some time, and look wh
     for yaw in (0, 180):
         front = m.on(7, yaw=yaw)
         z = front.surface((0, 0.9))[2]
-        for i in range(8):
+        for i, y in enumerate((0.95, 0.95, 1.26, 0.98, 1.0, 1.32, 0.95, 0.95)):  # along the hem
             x = -2.4 + 0.72 * i
-            m.horn([[x, 0.95, z - 0.05], [x * 0.96, 0.95 - (0.75 + 0.35 * ((i * 3) % 4) / 3) * (1 if yaw == 0 else 0.6), z + 0.1]],
+            m.horn([[x, y, z - 0.05], [x * 0.96, y - (0.75 + 0.35 * ((i * 3) % 4) / 3) * (1 if yaw == 0 else 0.6), z + 0.1]],
                    [0.26, 0], (214, 198, 150), fr=front, n=3, limbs=[m.limb(7)] * 2, sore=0)
     front = m.on(7)
     for x, r in ((-1.25, 0.62), (1.3, 0.72)):
@@ -1375,26 +1381,25 @@ def cremia_cart(m):  # she has not looked at the road for some time, and look wh
 @npc("cow", 3515, (0, 0.071), 0.229, -0.286, head=2, face=0)
 def cow(m):  # They brought them back. Mostly
     for a in (90, -90):
-        side = m.bd.view(a)
-        m.ribs((0.1 if a > 0 else -0.1, 0.1), 0.42, 0.24, 6, 0.018, fr=side)
-        v = m.hd.view(a)
-        z = v.surface((0.0, 0.05))
-        m.eyeball((z[0], 0.06), 0.13, (0, 0), (160, 10, 10), pupil=0.3, out=0.9, fr=v)
+        m.ribs((0.1 if a > 0 else -0.1, 0.1), 0.42, 0.24, 6, 0.018, fr=m.bd.view(a))
+    brow = m.hd.view(90)  # (at rest its head lies on its side)
+    for x, y, r in ((0.02, -0.09, 0.13), (0.02, -0.49, 0.13), (0.22, -0.28, 0.08)):
+        m.eyeball((x, y), r, (0, 0), (160, 10, 10), pupil=0.3, out=0.9, fr=brow)
     m.neck(0.12, 0.35, r=0.24)
     p = m.pit((0, -0.33), 0.2, 0.08, bend=0.05, depth=0.12)
     m.grin(p, 7)
-    m.eyeball((0, 0.16), 0.08, (0, 0), (160, 10, 10), pupil=0.3, out=0.7)
+    mid = m.bd.to([0, 0, 0])[0]  # (which is to one side of its chest, or its head's)
     top = m.bd.view(0, 90)
     for i in range(5):
         y = 0.3 - 0.17 * i
-        z = top.surface((0, y))[2]
-        m.horn([[0, y, z - 0.05], [0, y - 0.05, z + 0.13]], [0.03, 0], BONE, n=3, fr=top, limbs=[m.torso] * 2)
+        z = top.surface((mid, y))[2]
+        m.horn([[mid, y, z - 0.05], [mid, y - 0.05, z + 0.13]], [0.03, 0], BONE, n=3, fr=top, limbs=[m.torso] * 2)
     back = m.bd.view(180)  # and put them back together
-    m.stitch((-0.02, 0.36), (0.02, -0.3), 7, 0.08, 0.014, fr=back)
-    hit = back.hit(0.0, 0.05)
+    m.stitch((-0.02 - mid, 0.36), (0.02 - mid, -0.3), 7, 0.08, 0.014, fr=back)
+    hit = back.hit(-mid, 0.05)
     if hit:
-        m.veins((0.0, 0.05), 7, 0.22, (70, 200, 130), 0.012, fr=back)
-        m.spark((0.0, 0.05, hit[0] + 0.02), 0.035, (120, 255, 160), fr=back, limb=m.torso)
+        m.veins((-mid, 0.05), 7, 0.22, (70, 200, 130), 0.012, fr=back)
+        m.spark((-mid, 0.05, hit[0] + 0.02), 0.035, (120, 255, 160), fr=back, limb=m.torso)
 
 
 @npc("js", 1700, None, 0.1, -0.2, head=12, torso=1, arms=[(9, 10, 11), (6, 7, 8)])
@@ -1419,17 +1424,22 @@ def swordmaster(m):  # there are no patterns on that cloak
 
 @npc("kitan", 973, (0, 0.029), 0.229, -0.329, head=3)
 def keaton(m):  # a fox's face, and what is wearing it
+    hold = []
+    for s in (-1, 1):  # it's got hold of the face from behind, round its cheeks
+        side = m.hd.view(90 * s)
+        for i in range(4):
+            y = 0.1 - 0.12 * i
+            z, tip = (m.hd.surface((s * x, y - d))[2] for x, d in ((0.31, 0), (0.2, 0.03)))
+            a, b = (side.surface((s * (d - z), y))[2] for d in (0.22, 0.08))
+            hold.append([[s * (a - 0.04), y + 0.03, z - 0.22], [s * (b + 0.045), y + 0.02, z - 0.06], [s * 0.33, y, z + 0.07],
+                         [s * 0.2, y - 0.03, tip + 0.02]])
     m.sockets(0.13, 0.08, turn=-20, glow=PALE, gs=0.025)
     p = m.pit((0, -0.33), 0.26, 0.07, bend=0.2, depth=0.15)
     m.fangs(p, 18, 0.07, 0.018)
     for x, y in ((-0.3, -0.12), (0.3, -0.12), (0.0, 0.2)):
         m.eyeball((x, y), 0.05, (x * 90, 0), (230, 160, 20), pupil=0.3, out=0.6, seg=6)
-    for s in (-1, 1):  # it's got hold of the face from behind
-        for i in range(4):
-            y = 0.1 - 0.12 * i
-            z = m.hd.surface((s * 0.34, y))[2]
-            m.horn([[s * 0.44, y, z - 0.12], [s * 0.37, y, z + 0.05], [s * 0.24, y - 0.02, z + 0.1]], [0.026, 0.024, 0],
-                   (180, 150, 130), n=3)
+    for finger in hold:
+        m.horn(finger, [0.026, 0.028, 0.025, 0], (180, 150, 130), n=3)
     m.tongue(p, 0.4, 0.05, curl=-0.1)
     q = m.pit((0, -0.28), 0.09, 0.42, depth=0.24, fr=m.all)  # and the rest of the skin wasn't done up
     for i in range(6) if q else ():
@@ -1440,14 +1450,14 @@ def keaton(m):  # a fox's face, and what is wearing it
 
 @npc("owl", 1686, None, 0.15, -0.275)
 def owl_flying(m):
-    owl(m)
+    owl(m, (0, -0.12, m.center_z()), -20)  # (as its head sits in flight)
 
 
 @npc("owl", 1427, None, 0.156, -0.244, skel=1)
-def owl(m):  # wise, and it has been awake a very long time
+def owl(m, about=None, pitch=0):  # wise, and it has been awake a very long time
     for s in (-1, 1):
         m.eyeball((s * 0.2, 0.0), 0.19, (0, 0), (220, 150, 20), pupil=0.22, iris_r=0.7, out=0.5, seg=9)
-    m.turn_head(roll=180)
+    m.turn_head(roll=180, pitch=pitch, about=about)
     for x, y, r in ((0.0, 0.24, 0.07), (-0.32, 0.2, 0.05), (0.32, 0.2, 0.05), (-0.1, -0.22, 0.04), (0.1, -0.22, 0.04)):
         m.eyeball((x, y), r, (0, 0), (220, 150, 20), pupil=0.3, iris_r=0.7, out=0.5, seg=6)
     p = m.pit((0, -0.34), 0.2, 0.08, bend=0.08, depth=0.12)
@@ -1607,7 +1617,7 @@ def zubora(m):  # asleep with his eyes open
                    fr=m.all, n=6, limbs=limbs, sore=0)
 
 
-@npc("kgy", 3783, (0, 0.136), 0.155, -0.318)
+@npc("kgy", 3783, (0, 0.136), 0.155, -0.318, arms=[(19, 21, 22), (13, 14, 18)])
 def gabora(m):  # there was another one in the mask with him
     m.long_arms(1.2)
     m.spines(6, 0.3)
@@ -1615,7 +1625,7 @@ def gabora(m):  # there was another one in the mask with him
     p = m.pit("mouth", 0.18, 0.08, bend=-0.06, depth=0.14)
     m.fangs(p, 10, 0.09, 0.02)
     m.eyeball((0.0, 0.14), 0.07, (0, 0), (60, 90, 40), out=0.6)
-    m.second_head([0.0, -1.1, 0.12], 0.85, roll=8, pitch=-12, front=0.02, limb=m.torso)
+    m.second_head([0.0, -1.06, -0.4], 0.85, roll=8, pitch=14, front=0.02, limb=m.torso)
     m.stain((0.0, -0.3), 0.44, 0.34, (60, 6, 12), 0.4, m.all)
     m.veins((0.0, -0.3), 9, 0.5, (90, 20, 40), 0.014, fr=m.all)
 
@@ -1648,7 +1658,7 @@ def zora(m):  # from much deeper down
     m.spines(5, 0.3, 0.03, (120, 160, 180))
 
 
-@npc("zob", 969, (0, -0.1), 0.2, -0.3, head=9)
+@npc("zob", 969, (0, -0.1), 0.2, -0.3, head=9, arms=[(15, 16, 17), (18, 19, 23)])
 def japas(m):  # what plays the bass is one
     m.waste(0.66, -0.4, 0.5)
     p = m.pit((0, 0.0), 0.19, 0.11, depth=0.2, window=0.2)
@@ -1716,7 +1726,7 @@ def evan(m):  # the keys are missing; he has been using these instead
         m.eyeball((e[0], 0.05), 0.13, (k * 40, 10), (20, 20, 20), pupil=0.2, out=0.8)
     m.fingers(5, 1.1, 0.03)
     m.long_arms(1.2)
-    m.extra_arms((-0.06, -0.34, 0.04), roll=-15)
+    m.extra_arms((-0.06, -0.34, 0.04), roll=-15, deep=0.3)
     m.veins((0, 0.12), 6, 0.3)
     m.crack((0.0, 0.5), (0.05, 0.2))
     q = m.pit((0, -0.06), 0.32, 0.13, depth=0.1, fr=m.all, sides=10)  # and here
@@ -1728,7 +1738,7 @@ def evan(m):  # the keys are missing; he has been using these instead
                limbs=[q.limb] * 2, sore=0)
 
 
-@npc("zov", 947, (0, 0.294), 0.175, -0.3)
+@npc("zov", 947, (0, 0.294), 0.175, -0.3, arms=[(18, 21, 22), (13, 16, 17)])
 def lulu(m):  # her voice is gone, and so is what it came from
     m.waste(0.72, -0.4, 0.4)
     m.stare("weep", 0.26)
@@ -1753,7 +1763,7 @@ def lulu(m):  # her voice is gone, and so is what it came from
     m.spines(6, 0.25, 0.03, (120, 160, 180))
 
 
-@npc("ru2", 686, (0, -0.348), 0.212, -0.364)
+@npc("ru2", 686, (0, -0.348), 0.212, -0.364, arms=[(16, 19, 20), (11, 14, 15)])
 def lulu_double(m):  # she sings from the throat
     m.sockets(0.13, 0.15, depth=0.25)
     m.neck(0.7, r=0.13, rings=4)
@@ -1882,9 +1892,10 @@ def poe_seller(m):  # every one he ever bottled is in there with him
             m.slide(at, 0.5 * r, (0, 0, -0.4 * r), back)
             m.stain(at, a * r, b * r, BLACK, 0.9, back, soft=0.6)
     q = m.pit((0, 0.1), 0.24, 0.24, depth=0.16, fr=m.bd)  # and they want out
-    for x, y in ((-0.1, 0.18), (0.1, 0.14), (0.0, 0.0)):
-        m.eyeball((x, y, q.at[2] - 0.03), 0.07, (0, 0), (255, 30, 10), white=(255, 90, 40), pupil=0.4, out=1.0, fr=m.bd, seg=5,
-                  limb=m.torso) if q else None
+    for x, y in ((-0.42, 0.33), (0.42, 0.17), (0.0, -0.42)) if q else ():
+        x, y, z = q.inside(x, y)
+        m.eyeball((x, y, z - 0.03), 0.07, (0, 0), (255, 30, 10), white=(255, 90, 40), pupil=0.4, out=1.0, fr=m.bd, seg=5,
+                  limb=m.torso)
     m.fangs(q, 14, 0.07, 0.02)
 
 
@@ -2002,7 +2013,7 @@ def skull_kid(m):  # a puppet, and the strings are still in him
     m.ribs((0, 0.1), 0.24, 0.3, 4, 0.02)
     m.strings(2.6, 0.012)
     m.eyeball((0, 0.24), 0.07, (0, 0), (250, 120, 20), white=(30, 16, 8), pupil=0.4, out=0.6)
-    m.spines(5, 0.25, col=(90, 64, 40))
+    m.spines(5, 0.25, col=(90, 64, 40), deep=0.28)  # (his clothes are cut out of paper: from what's under them)
     for x, y, r in ((-0.13, -0.07, 0.034), (0.13, -0.07, 0.034), (-0.07, -0.17, 0.014), (0.08, -0.16, 0.014)):
         m.spark((x, y, m.hd.surface((x, y))[2] + 0.03), r, (255, 130, 30), limb=m.head)
 

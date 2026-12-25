@@ -77,11 +77,13 @@ wording, Q7 Romani Ranch, Q8 outside musician/modeler).
   was put. The NPCs' own models are resculpted at build time from what's extracted from the ROM (never commit the output): each has its own
   recipe in `tools/ben/chaos/npcs.py`, using the sculpting tools in `model.py`; `sculpt.py` writes the object, and the
   Makefile runs it only with Chaos Mode on. They're bigger, so `z_scene.c` gives objects 224 KB more; if NPCs grow,
-  check the fullest rooms still fit (Termina Field in the credits is the fullest, with about 12 KB spare, then the Stock
-  Pot Inn with 18 KB), or the game crashes on the way in. Every added piece must follow one joint, the one whose skin it
-  grows out of, or it floats off when the NPC animates: `holds()` picks it, `limb=` overrides it. A behaviour that moves
-  a head has to move the joint all of it hangs from, hat and veil too (`sChaosBones`). Pose a new piece through all of
-  the object's animations, not just the idle one, before trusting it (D22 lists who comes apart on purpose). Each mesh
+  check the fullest rooms still fit (Termina Field in the credits is the fullest, with about 7 KB spare, then the Stock
+  Pot Inn with 19 KB), or the game crashes on the way in. Every added piece must follow one joint, the one whose skin it
+  grows out of, or it floats off when the NPC animates: `holds()` picks it, `limb=` overrides it. An arm's last joint may
+  be what its hand holds, not the hand (Tingle's pen, Viscen's spear), and long fingers would grow out of that: name the
+  real ones with `arms=`. A behaviour that moves a head has to move the joint all of it hangs from, hat and veil too
+  (`sChaosBones`). Look at a new piece from every side, as they stand in the game and through all of the object's
+  animations, before trusting it: the pose they're sculpted in can hide a gap (D22 lists who comes apart on purpose). Each mesh
   also gets a plainer version without its stains, teeth, veins and the insides of its holes (`lids()`, `finer()`), drawn
   for anyone too far off for those to show, and for all but the nearest when a frame takes too long (`Ben_ChaosMesh` in
   `ben_chaos.c`): without it the crowds in the credits ran at about 12 fps.
