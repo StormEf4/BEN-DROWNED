@@ -979,25 +979,53 @@ class Model:
 
     def thread(self, pts, wide=0.008, col=(18, 6, 6), fr=None, lift=0.01, ends=(1.0, 1.0)):
         """A line on the skin: a stitch, a crack, a vein. It goes where the skin goes, each bit of it held by what it's
-        lying on, and stops where the skin does. ends: how wide it is there."""
+        lying on. Where that steps back or forward (a lip and the chin under it, hair and a brow) it's left unjoined and
+        goes on from there. It stops where the skin does, unless it's a ring. ends: how wide it is there."""
         fr = fr or self.hd
+        ring = len(pts) > 2 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 0.001
         way = []
         for a, b in zip(pts, pts[1:]):
             n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 0.055))
             way += [[a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n] for i in range(n)]
-        line = []
-        for x, y in way + [pts[-1][:2]]:
-            hit = fr.hit(x, y)
-            if hit and line and (abs(hit[0] - line[-1][0][2]) > 0.1 or not {v.limb for v in hit[2]} & {
-                    v.limb for v in line[-1][2][2]}):
-                break  # it's another bit of it: a lip and the chin under it
+        way.append(pts[-1][:2])
+
+        def same(hit, was):  # the same bit of skin?
+            return hit and abs(hit[0] - was[0]) < 0.1 and {v.limb for v in hit[2]} & {v.limb for v in was[2]}
+
+        def upto(i, was, p, q):  # as far as that bit goes, from p on it to q off it
+            at = None
+            for _ in range(4):
+                mid = [0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])]
+                hit = fr.hit(*mid)
+                if same(hit, was):
+                    p, at = mid, (mid, i, hit)
+                else:
+                    q = mid
+            return [at] if at else []
+
+        runs, last = [[]], None  # last: what it was on before a gap
+        for i, p in enumerate(way):
+            hit = fr.hit(*p)
+            was = runs[-1][-1] if runs[-1] else None
+            if was and not same(hit, was[2]):
+                runs[-1] += upto(i, was[2], was[0], p)
+                last = was[2]
+                runs.append([])
+                if not hit and not ring:
+                    break  # it's run off the edge
+            if hit and last and not runs[-1]:
+                if abs(hit[0] - last[0]) > 0.45 and not ring:
+                    break  # that's something else, in front of it or behind
+                if i:
+                    runs[-1] += upto(i, hit, p, way[i - 1])
             if hit:
-                a, b, c = (fr.to(v.p) for v in hit[2])
-                line.append(([x, y, hit[0]], unit(cross(sub(b, a), sub(c, a))), hit))
-            elif line:
-                break  # it's run off the edge
-        if len(line) < 2:
-            return
+                runs[-1].append((p, i, hit))
+        for run in runs:
+            if len(run) > 1:
+                self.lay([([*p, hit[0]], i / (len(way) - 1), hit) for p, i, hit in run], wide, col, fr, lift, ends)
+
+    def lay(self, line, wide, col, fr, lift, ends):
+        """One unbroken piece of a line, as (where, how far along, what it's on)."""
         keep = [0, len(line) - 1]  # only the points it can't do without
         todo = [(0, len(line) - 1)]
         while todo:
@@ -1012,10 +1040,12 @@ class Model:
                 todo += [(i, k), (k, j)]
         line = [line[k] for k in sorted(set(keep))]
         rows = []
-        for i, (p, n, hit) in enumerate(line):
+        for i, (p, along, hit) in enumerate(line):
             limb = self.peg(fr.hit(*p[:2]) or hit)
+            a, b, c = (fr.to(v.p) for v in hit[2])
+            n = unit(cross(sub(b, a), sub(c, a)))
             d = unit(sub(line[min(i + 1, len(line) - 1)][0], line[max(i - 1, 0)][0]))
-            s = mul(unit(cross(n, d)), wide * (ends[0] + (ends[1] - ends[0]) * i / (len(line) - 1)))
+            s = mul(unit(cross(n, d)), wide * (ends[0] + (ends[1] - ends[0]) * along))
             p = add(p, mul(n, lift))
             rows.append([self.dot(fr.out(q), col, limb) for q in (add(p, s), sub(p, s))])
         for a, b in zip(rows, rows[1:]):
@@ -1519,16 +1549,19 @@ class Model:
                             key=lambda q: math.hypot(q[0] - c[0], q[1] - c[1]), default=c)
                 self.eyeball(c[:2] if hit else c, r, (0, 0), iris, fr=palm, limb=h, out=0.7, seg=6, **kw)
 
-    def nails(self, pts, long=0.16, r=0.018, col=(150, 150, 160), fr=None):
-        """Things driven into it."""
+    def nails(self, pts, long=0.16, r=0.018, col=(104, 88, 80), fr=None):
+        """Things driven into it: rusty, with a round head that's been hammered."""
         fr = fr or self.hd
         for x, y in pts:
             if not fr.hit(x, y):
                 continue
             z = fr.surface((x, y))[2]
-            self.horn([[x, y, z - 0.05], [x * 1.15, y + 0.03, z + long]], [r, r], col, fr=fr, n=3)
-            self.spark((x * 1.15, y + 0.03, z + long), r * 1.9, col, fr=fr, limb=self.holds(fr, (x, y)), halo=0,
-                       corners=((-1, -0.9), (1, -1), (0.9, 1), (-1, 0.9)))
+            a, b = [x, y, z - 0.05], [x * 1.15, y + 0.03, z + long]
+            self.horn([a, b], [r, r], mul(col, 0.7), fr=fr, n=3)
+            d = unit(sub(b, a))
+            limbs = [self.holds(fr, (x, y))] * 3
+            self.horn([b, add(b, mul(d, 0.5 * r)), add(b, mul(d, 0.8 * r))], [2.3 * r, 2.0 * r, 0], fr=fr, n=6, limbs=limbs,
+                      cols=[mul(col, 0.55), col, mul(col, 1.7)], sore=0)
 
     def back_face(self, y=0.0, r=0.1, iris=(150, 20, 10), wide=0.2, n=8, bend=0.1):
         """Another face, on the back of its head."""

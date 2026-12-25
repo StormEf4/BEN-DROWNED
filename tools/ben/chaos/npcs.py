@@ -667,7 +667,7 @@ def gorman_brother(m):  # his moustache is legs, and the horse is inside him
     m.fingers(3, 0.4, 0.045, col=(40, 30, 24))
     q = m.pit((0, -0.2), 0.3, 0.17, bend=-0.05, depth=0.22, fr=m.all)
     m.grin(q, 6, meet=0.12, rough=0.1, col=(222, 206, 150))
-    m.drips((0, -0.36), 4, 0.35, (150, 150, 110), 0.02, 0.2, fr=m.all)
+    m.drips((0, -0.36), 4, 0.28, (150, 150, 110), 0.02, 0.2, fr=m.all)
 
 
 @npc("in2", 1444, (0, 0.25), 0.133, -0.3, head=16)
@@ -1567,8 +1567,8 @@ def biggoron(m):  # his belly is awake
     m.grin(m.pits[-1], 7, meet=0.4)
     for e in m.eyes:  # those have grown over
         m.stitch((e[0] - 0.09, e[1]), (e[0] + 0.09, e[1]), 5, 0.045)
-    for x in (-0.19, 0.19):
-        m.veins((x, 0.04), 7, 0.22, (80, 24, 20), 0.012, m.bd)
+    for x, arc in ((-0.19, (215, 370)), (0.19, (170, 325))):  # (not up onto his jaw, or out onto an arm)
+        m.veins((x, 0.04), 7, 0.22, (80, 24, 20), 0.012, m.bd, arc=arc)
     m.fingers(4, 0.35, 0.05)
 
 
@@ -1788,7 +1788,7 @@ def zora_manager(m):  # bloated, and something has laid eggs
         m.eyeball((x, y, q.at[2] - 0.02), r, (0, 0), (20, 20, 30), white=(220, 210, 170), pupil=0.8, out=1.0, fr=m.bd, limb=q.limb, seg=6)
     for x, y in ((-0.24, 0.12), (0.05, 0.18), (0.28, 0.08), (-0.22, -0.16), (0.12, -0.26)):
         m.eyeball((x, y), 0.055, (0, 0), (20, 20, 30), white=(220, 210, 170), pupil=0.8, out=0.7, fr=m.bd, limb=m.torso, seg=6)
-    m.veins((0.02, -0.08), 9, 0.4, (50, 60, 110), 0.012, m.bd)
+    m.veins((0.02, -0.08), 9, 0.4, (50, 60, 110), 0.012, m.bd, arc=(120, 420))  # (not up onto his tie)
     m.fingers(4, 0.4, 0.035)
 
 

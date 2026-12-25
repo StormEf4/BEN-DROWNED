@@ -76,9 +76,9 @@ wording, Q7 Romani Ranch, Q8 outside musician/modeler).
   actor for effect: patrols see Link by the way they face, and the lottery shop only opens if it's facing just the way it
   was put. The NPCs' own models are resculpted at build time from what's extracted from the ROM (never commit the output): each has its own
   recipe in `tools/ben/chaos/npcs.py`, using the sculpting tools in `model.py`; `sculpt.py` writes the object, and the
-  Makefile runs it only with Chaos Mode on. They're bigger, so `z_scene.c` gives objects 224 KB more; if NPCs grow,
-  check the fullest rooms still fit (Termina Field in the credits is the fullest, with about 7 KB spare, then the Stock
-  Pot Inn with 19 KB), or the game crashes on the way in. Every added piece must follow one joint, the one whose skin it
+  Makefile runs it only with Chaos Mode on. They're bigger, so `z_scene.c` gives objects 240 KB more; if NPCs grow,
+  check the fullest rooms still fit (Termina Field in the credits is the fullest, with about 16 KB spare, then the Stock
+  Pot Inn with 28 KB), or the game crashes on the way in. Every added piece must follow one joint, the one whose skin it
   grows out of, or it floats off when the NPC animates: `holds()` picks it, `limb=` overrides it. An arm's last joint may
   be what its hand holds, not the hand (Tingle's pen, Viscen's spear), and long fingers would grow out of that: name the
   real ones with `arms=`. A behaviour that moves a head has to move the joint all of it hangs from, hat and veil too
