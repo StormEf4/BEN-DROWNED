@@ -700,6 +700,31 @@ $(BUILD_DIR)/assets/%.o: $(EXTRACTED_DIR)/assets/%.c
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
+# BEN: Chaos Mode builds the NPCs from resculpted copies of what was extracted from the ROM (tools/ben/chaos)
+ifneq ($(filter -DBEN_CHAOS=1,$(BEN_DEFINES)),)
+ifeq ($(filter -DBEN_EXPANDED=0,$(BEN_DEFINES)),)
+  CHAOS_DIR := $(BUILD_DIR)/chaos
+  CHAOS_OBJECTS := $(shell $(PYTHON) tools/ben/chaos/sculpt.py --list)
+
+$(foreach o,$(CHAOS_OBJECTS),$(CHAOS_DIR)/assets/objects/$o/$o.c): $(CHAOS_DIR)/%.c: $(EXTRACTED_DIR)/%.c $(wildcard tools/ben/chaos/*.py)
+	$(PYTHON) tools/ben/chaos/sculpt.py $(EXTRACTED_DIR) $(CHAOS_DIR) $(notdir $*)
+
+$(foreach o,$(CHAOS_OBJECTS),$(BUILD_DIR)/assets/objects/$o/$o.o): $(BUILD_DIR)/%.o: $(CHAOS_DIR)/%.c
+	$(CC) -c $(CFLAGS) -I$(CHAOS_DIR) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
+	$(OBJCOPY_BIN)
+	$(RM_MDEBUG)
+
+# Two actors draw a head from their own file, which is part of their code
+  CHAOS_OVERLAYS := $(shell $(PYTHON) tools/ben/chaos/sculpt.py --overlays)
+
+$(foreach o,$(CHAOS_OVERLAYS),$(CHAOS_DIR)/assets/overlays/$o/$o.c): $(CHAOS_DIR)/%.c: $(EXTRACTED_DIR)/%.c $(wildcard tools/ben/chaos/*.py)
+	$(PYTHON) tools/ben/chaos/sculpt.py $(EXTRACTED_DIR) $(CHAOS_DIR) $(notdir $*)
+
+$(foreach o,$(CHAOS_OVERLAYS),$(eval $(filter $(BUILD_DIR)/src/overlays/actors/$o/%.o,$(O_FILES)): $(CHAOS_DIR)/assets/overlays/$o/$o.c))
+$(foreach o,$(CHAOS_OVERLAYS),$(eval $(filter $(BUILD_DIR)/src/overlays/actors/$o/%.o,$(O_FILES)): IINC := -I$(CHAOS_DIR) $(IINC)))
+endif
+endif
+
 $(BUILD_DIR)/%.yar.o: $(BUILD_DIR)/%.o
 	$(MAKEYAR) $< $(@:.yar.o=.yar.bin) $(@:.yar.o=.symbols.o)
 	$(OBJCOPY) -I binary -O elf32-big $(@:.yar.o=.yar.bin) $@

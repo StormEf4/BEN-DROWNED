@@ -700,6 +700,7 @@ beginseg
 #endif
     // BEN: core systems
     include "$(BUILD_DIR)/src/ben/ben_core.o"
+    include "$(BUILD_DIR)/src/ben/ben_chaos.o"
     include "$(BUILD_DIR)/src/code/z_message_staff.o"
     include "$(BUILD_DIR)/src/code/z_player_call.o"
     include "$(BUILD_DIR)/src/code/z_shrink_window.o"

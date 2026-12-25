@@ -2094,7 +2094,8 @@ Actor* EnBen_FindPerson(PlayState* play, f32 range, s32 onScreen) {
     for (it = play->actorCtx.actorLists[ACTORCAT_NPC].first; it != NULL; it = it->next) {
         f32 dist = Actor_WorldDistXZToActor(&player->actor, it);
 
-        if ((it->update == NULL) || (dist >= bestDist)) {
+        // (The lottery shop's filed with the people, but it only opens if it's facing just the way it was put)
+        if ((it->update == NULL) || (it->id == ACTOR_EN_KUJIYA) || (dist >= bestDist)) {
             continue;
         }
         head = it->world.pos;
